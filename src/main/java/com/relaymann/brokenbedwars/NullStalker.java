@@ -150,7 +150,8 @@ public final class NullStalker {
 
     private static boolean isStaringAt(Player player, ArmorStand figure) {
         Location eye = player.getEyeLocation();
-        Vector toward = figure.getLocation().toVector().subtract(eye.toVector());
+        Location face = figure.getLocation().add(0.0, 3.0, 0.0);
+        Vector toward = face.toVector().subtract(eye.toVector());
         double distanceSquared = toward.lengthSquared();
         if (distanceSquared < 1.0 || distanceSquared > 64.0 * 64.0) return false;
         Vector direction = eye.getDirection().normalize();
