@@ -113,12 +113,14 @@ public final class BedWarsLifecycleBridge {
                             for (Player player : participants) {
                                 java.util.UUID playerId = player.getUniqueId();
                                 individual.computeIfAbsent(playerId, ignored -> {
+                                    int priorEncounters = plugin.getStorage().getEncounterCount(playerId);
+                                    int priorDiscoveries = plugin.getStorage().getPlayerDiscoveryCount(playerId);
+                                    PlayerMatchProfile playerProfile = PlayerMatchProfile.create(
+                                            playerId, profile, priorEncounters, priorDiscoveries);
                                     if (profile.phase() != AnomalyPhase.NORMAL) {
                                         plugin.getStorage().recordEncounter(playerId);
                                     }
-                                    return PlayerMatchProfile.create(playerId, profile,
-                                            plugin.getStorage().getEncounterCount(playerId),
-                                            plugin.getStorage().getPlayerDiscoveryCount(playerId));
+                                    return playerProfile;
                                 });
                             }
                         }
