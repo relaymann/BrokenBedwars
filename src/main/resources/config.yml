@@ -1,0 +1,23 @@
+# Phase weights are configurable and intentionally provisional.
+# The Ending is not selected during match start; it is evaluated only after a match concludes.
+phases:
+  normal: 100000
+  unusual: 1000
+  disturbed: 100
+  corrupted: 10
+  broken: 1
+
+uptime:
+  increase-per-minute: 0.0005
+  maximum-multiplier: 1.5
+
+world-instability:
+  starting-value: 0.0
+  anomaly-increase: 0.002
+  discovery-increase: 0.01
+
+ending:
+  enabled: true
+  weight: 1
+  # This value is relative to the configured Broken weight, not a final probability.
+  relative-rarity: 0.1
