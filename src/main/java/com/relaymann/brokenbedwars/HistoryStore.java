@@ -40,7 +40,7 @@ public final class HistoryStore implements AutoCloseable {
 
     public synchronized void addWorldInstability(double amount) {
         try (Connection connection = dataSource.getConnection();
-             PreparedStatement update = connection.prepareStatement("UPDATE server_state SET value = MAX(0, value + ?) WHERE key = 'world_instability'")) {
+             PreparedStatement update = connection.prepareStatement("UPDATE server_state SET value = MAX(0, MIN(100, value + ?)) WHERE key = 'world_instability'")) {
             update.setDouble(1, amount);
             update.executeUpdate();
         } catch (SQLException exception) {
