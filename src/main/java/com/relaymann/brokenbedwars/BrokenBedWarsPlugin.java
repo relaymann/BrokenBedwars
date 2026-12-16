@@ -26,6 +26,11 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
             return;
         }
         anomalyDirector = new AnomalyDirector(this);
+        BrokenBedWarsCommand command = new BrokenBedWarsCommand(this);
+        if (getCommand("brokenbedwars") != null) {
+            getCommand("brokenbedwars").setExecutor(command);
+            getCommand("brokenbedwars").setTabCompleter(command);
+        }
         getLogger().info("Broken BedWars enabled. Persistent history is ready.");
     }
 
