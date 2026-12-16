@@ -22,6 +22,7 @@ public final class MatchAtmosphere {
     private final Map<String, BukkitTask> torchTasks = new HashMap<>();
     private final Map<String, BukkitTask> ambientFogTasks = new HashMap<>();
     private final Map<UUID, BukkitTask> personalFogTasks = new HashMap<>();
+    private final Map<UUID, String> personalFogArenas = new HashMap<>();
 
     public MatchAtmosphere(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
@@ -115,6 +116,7 @@ public final class MatchAtmosphere {
             spawnMist(target, density, phase == AnomalyPhase.BROKEN ? 11.0 : 8.0);
         }, 1L, interval);
         personalFogTasks.put(target.getUniqueId(), task);
+        personalFogArenas.put(target.getUniqueId(), arena);
     }
 
     private static void spawnMist(Player viewer, int density, double radius) {
@@ -133,6 +135,7 @@ public final class MatchAtmosphere {
     private void stopPersonalFog(UUID playerId) {
         BukkitTask task = personalFogTasks.remove(playerId);
         if (task != null) task.cancel();
+        personalFogArenas.remove(playerId);
     }
 
     public void stop(String arena) {
@@ -140,6 +143,9 @@ public final class MatchAtmosphere {
         if (torch != null) torch.cancel();
         BukkitTask ambient = ambientFogTasks.remove(arena);
         if (ambient != null) ambient.cancel();
+        for (UUID playerId : new ArrayList<>(personalFogArenas.keySet())) {
+            if (arena.equals(personalFogArenas.get(playerId))) stopPersonalFog(playerId);
+        }
     }
 
     public void stopAll() {
