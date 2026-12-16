@@ -52,6 +52,7 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         if (lifecycleBridge != null) lifecycleBridge.stop();
+        if (endingPresentation != null) endingPresentation.stop();
         if (storage != null) storage.close();
     }
 
@@ -85,6 +86,8 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
     public DiscoveryService getDiscoveryService() {
         return discoveryService;
     }
+
+    public ModelEngineBridge getModelEngineBridge() { return modelEngineBridge; }
 
     public BedWarsLifecycleBridge getLifecycleBridge() {
         return lifecycleBridge;
