@@ -6,6 +6,7 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import java.util.logging.Level;
 
 /**
@@ -57,6 +58,10 @@ public final class BedWarsLifecycleBridge {
                 if ("RUNNING".equals(state) && !"RUNNING".equals(previous)) {
                     MatchProfile profile = plugin.getAnomalyDirector().createMatchProfile(id);
                     activeProfiles.put(id, profile);
+                    if (profile.phase() != AnomalyPhase.NORMAL) {
+                        plugin.getStorage().addWorldInstability(plugin.getConfig().getDouble("world-instability.anomaly-increase", 0.002));
+                        recordPlayerEncounters(game, bedWars.getClass().getClassLoader());
+                    }
                     plugin.getLogger().fine("Assigned a hidden anomaly profile to arena " + id + ".");
                 } else if (isConcluded(state) && "RUNNING".equals(previous)) {
                     MatchProfile profile = activeProfiles.remove(id);
@@ -77,6 +82,18 @@ public final class BedWarsLifecycleBridge {
                         exception);
             }
             if (task != null) task.cancel();
+        }
+    }
+
+    private void recordPlayerEncounters(Object game, ClassLoader bedWarsLoader) throws ReflectiveOperationException {
+        Class<?> gameApi = Class.forName(
+                "org.screamingsandals.bedwars.api.game.Game", true, bedWarsLoader);
+        Object connected = gameApi.getMethod("getConnectedPlayers").invoke(game);
+        if (!(connected instanceof Iterable<?> players)) return;
+        for (Object player : players) {
+            if (player instanceof org.bukkit.entity.Player bukkitPlayer) {
+                plugin.getStorage().recordEncounter(bukkitPlayer.getUniqueId());
+            }
         }
     }
 
