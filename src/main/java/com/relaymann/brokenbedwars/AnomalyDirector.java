@@ -19,7 +19,7 @@ public final class AnomalyDirector {
         Map<AnomalyPhase, Double> weights = new EnumMap<>(AnomalyPhase.class);
         double uptime = plugin.getUptimeMultiplier();
         double instability = plugin.getStorage().getWorldInstability();
-        double historyFactor = Math.max(0.25, 1.0 + instability);
+        double historyFactor = 1.0 + (instability / (instability + 1.0)) * 0.5;
         double total = 0.0;
 
         for (AnomalyPhase phase : AnomalyPhase.values()) {
