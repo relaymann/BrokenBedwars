@@ -136,6 +136,10 @@ public final class BedWarsLifecycleBridge {
         return "WAITING".equals(state) || "DISABLED".equals(state);
     }
 
+    public int getActiveMatchCount() {
+        return activeProfiles.size();
+    }
+
     public MatchProfile getActiveProfile(String arenaName) {
         return activeProfiles.get(arenaName);
     }
