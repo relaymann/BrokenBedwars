@@ -139,6 +139,16 @@ public final class BedWarsLifecycleBridge {
         return "WAITING".equals(state) || "DISABLED".equals(state);
     }
 
+
+    public boolean isPlayerInBrokenMatch(java.util.UUID playerId) {
+        for (Map.Entry<String, MatchProfile> entry : activeProfiles.entrySet()) {
+            if (entry.getValue().phase() != AnomalyPhase.BROKEN) continue;
+            Map<java.util.UUID, PlayerMatchProfile> participants = playerProfiles.get(entry.getKey());
+            if (participants != null && participants.containsKey(playerId)) return true;
+        }
+        return false;
+    }
+
     public int getActiveMatchCount() {
         return activeProfiles.size();
     }
