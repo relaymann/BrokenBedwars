@@ -98,7 +98,7 @@ public final class BedWarsLifecycleBridge {
                     nullStalker.stop(id);
                     BukkitTask brokenTask = scheduledBrokenEvents.remove(id);
                     if (brokenTask != null) brokenTask.cancel();
-                    if (profile != null) {
+                    if (profile != null && !"DISABLED".equals(state)) {
                         List<java.util.UUID> participants = individual == null
                                 ? List.of() : List.copyOf(individual.keySet());
                         plugin.getPostMatchDirector().onMatchConcluded(profile, participants);
@@ -111,6 +111,20 @@ public final class BedWarsLifecycleBridge {
                     }
                 }
             }
+            for (String arena : new ArrayList<>(activeProfiles.keySet())) {
+                if (seen.containsKey(arena)) continue;
+                activeProfiles.remove(arena);
+                playerProfiles.remove(arena);
+                nullStalker.stop(arena);
+                BukkitTask brokenTask = scheduledBrokenEvents.remove(arena);
+                if (brokenTask != null) brokenTask.cancel();
+            }
+            for (String arena : new ArrayList<>(scheduledBrokenEvents.keySet())) {
+                if (!seen.containsKey(arena)) {
+                    BukkitTask brokenTask = scheduledBrokenEvents.remove(arena);
+                    if (brokenTask != null) brokenTask.cancel();
+                }
+            }
             upcomingPhases.keySet().retainAll(seen.keySet());
             previousStates.clear();
             previousStates.putAll(seen);
@@ -121,7 +135,6 @@ public final class BedWarsLifecycleBridge {
                         "Could not read the Screaming BedWars public API. Match anomalies are paused until compatibility is restored.",
                         exception);
             }
-            if (task != null) task.cancel();
         }
     }
 
