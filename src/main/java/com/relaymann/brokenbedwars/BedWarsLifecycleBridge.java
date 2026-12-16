@@ -53,7 +53,15 @@ public final class BedWarsLifecycleBridge {
             Class<?> gameApi = Class.forName(
                     "org.screamingsandals.bedwars.api.game.Game", true, bedWarsLoader);
             Object api = apiType.getMethod("getInstance").invoke(null);
-            Object gamesValue = apiType.getMethod("getGames").invoke(api);
+            Object gamesValue;
+            try {
+                gamesValue = apiType.getMethod("getGames").invoke(api);
+            } catch (NoSuchMethodException exception) {
+                Object gameManager = apiType.getMethod("getGameManager").invoke(api);
+                Class<?> managerApi = Class.forName(
+                        "org.screamingsandals.bedwars.api.game.GameManager", true, bedWarsLoader);
+                gamesValue = managerApi.getMethod("getGames").invoke(gameManager);
+            }
             if (!(gamesValue instanceof Iterable<?> games)) return;
 
             Map<String, String> seen = new HashMap<>();
