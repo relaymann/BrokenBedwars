@@ -100,7 +100,8 @@ public final class MatchAtmosphere {
                 || material == Material.SOUL_WALL_TORCH;
     }
 
-    public void triggerFog(String arena, Player target, AnomalyPhase phase) {
+    public void triggerFog(String arena, Player target, AnomalyPhase phase,
+                           BooleanSupplier targetStillInMatch) {
         if (!target.isOnline() || personalFogTasks.containsKey(target.getUniqueId())) return;
         int density = switch (phase) {
             case NORMAL -> 0;
@@ -112,7 +113,7 @@ public final class MatchAtmosphere {
         if (density == 0) return;
         long interval = Math.max(3L, plugin.getConfig().getLong("fog.personal-interval-ticks", 5L));
         BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            if (!target.isOnline()) {
+            if (!target.isOnline() || !targetStillInMatch.getAsBoolean()) {
                 stopPersonalFog(target.getUniqueId());
                 return;
             }
