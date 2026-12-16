@@ -7,6 +7,7 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 
 import java.util.List;
+import java.util.Map;
 
 public final class BrokenBedWarsCommand implements CommandExecutor, TabCompleter {
     private final BrokenBedWarsPlugin plugin;
@@ -17,6 +18,21 @@ public final class BrokenBedWarsCommand implements CommandExecutor, TabCompleter
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("phase")) {
+            Map<String, AnomalyPhase> phases = plugin.getLifecycleBridge().getPhaseOverview();
+            if (phases.isEmpty()) {
+                sender.sendMessage(ChatColor.GRAY + "No BedWars arenas are currently available.");
+                return true;
+            }
+            sender.sendMessage(ChatColor.DARK_GRAY + "BedWars phases");
+            for (Map.Entry<String, AnomalyPhase> entry : phases.entrySet()) {
+                boolean active = plugin.getLifecycleBridge().getActiveProfile(entry.getKey()) != null;
+                sender.sendMessage(ChatColor.GRAY + entry.getKey() + ChatColor.DARK_GRAY + " — "
+                        + (active ? ChatColor.YELLOW + "Current: " : ChatColor.GREEN + "Next: ")
+                        + ChatColor.WHITE + entry.getValue().name());
+            }
+            return true;
+        }
         if (!sender.hasPermission("brokenbedwars.admin")) {
             sender.sendMessage(ChatColor.RED + "You do not have permission.");
             return true;
