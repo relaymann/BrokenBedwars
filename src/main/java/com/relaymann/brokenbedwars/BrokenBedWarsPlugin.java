@@ -13,6 +13,7 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
     private VoiceLineService voiceLineService;
     private DiscoveryService discoveryService;
     private BedWarsLifecycleBridge lifecycleBridge;
+    private ModelEngineBridge modelEngineBridge;
     private long sessionStartedAt;
 
     @Override
@@ -37,6 +38,8 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
         discoveryService = new DiscoveryService(this);
         lifecycleBridge = new BedWarsLifecycleBridge(this);
         lifecycleBridge.start();
+        modelEngineBridge = new ModelEngineBridge(this);
+        modelEngineBridge.installBundledModels();
         if (!isEnabled()) return;
         BrokenBedWarsCommand command = new BrokenBedWarsCommand(this);
         if (getCommand("brokenbedwars") != null) {
