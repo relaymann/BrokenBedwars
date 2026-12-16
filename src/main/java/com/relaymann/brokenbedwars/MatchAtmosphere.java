@@ -68,7 +68,9 @@ public final class MatchAtmosphere {
             case CORRUPTED -> plugin.getConfig().getDouble("lighting.extinguish-chance.corrupted", 0.085);
             case BROKEN -> plugin.getConfig().getDouble("lighting.extinguish-chance.broken", 0.12);
         };
-        if (chance <= 0 || ThreadLocalRandom.current().nextDouble() >= chance) return;
+        if (!Double.isFinite(chance)) chance = 0.0;
+        chance = Math.max(0.0, Math.min(1.0, chance));
+        if (chance <= 0.0 || ThreadLocalRandom.current().nextDouble() >= chance) return;
 
         Location origin = player.getLocation();
         Block selected = null;
