@@ -69,9 +69,15 @@ public final class BedWarsLifecycleBridge {
                         plugin.getStorage().addWorldInstability(
                                 plugin.getConfig().getDouble("world-instability.anomaly-increase", 0.002));
                         List<Player> participants = readConnectedPlayers(game, gameApi);
+                        Map<java.util.UUID, PlayerMatchProfile> individual = new HashMap<>();
                         for (Player player : participants) {
+                            individual.put(player.getUniqueId(), PlayerMatchProfile.create(
+                                    player.getUniqueId(), profile,
+                                    plugin.getStorage().getEncounterCount(player.getUniqueId()),
+                                    plugin.getStorage().getPlayerDiscoveryCount(player.getUniqueId())));
                             plugin.getStorage().recordEncounter(player.getUniqueId());
                         }
+                        playerProfiles.put(id, individual);
                         if (profile.phase() == AnomalyPhase.BROKEN) {
                             scheduledBrokenEvents.put(id, brokenPhaseEvent.schedule(
                                     participants, profile, () -> activeProfiles.get(id) == profile));
@@ -80,6 +86,7 @@ public final class BedWarsLifecycleBridge {
                     plugin.getLogger().fine("Assigned a hidden anomaly profile to arena " + id + ".");
                 } else if (isConcluded(state) && "RUNNING".equals(previous)) {
                     MatchProfile profile = activeProfiles.remove(id);
+                    playerProfiles.remove(id);
                     BukkitTask brokenTask = scheduledBrokenEvents.remove(id);
                     if (brokenTask != null) brokenTask.cancel();
                     if (profile != null) {
@@ -87,6 +94,7 @@ public final class BedWarsLifecycleBridge {
                     }
                 } else if (isIdle(state)) {
                     activeProfiles.remove(id);
+                    playerProfiles.remove(id);
                 }
             }
             previousStates.clear();
@@ -128,11 +136,17 @@ public final class BedWarsLifecycleBridge {
         return activeProfiles.get(arenaName);
     }
 
+    public PlayerMatchProfile getPlayerProfile(String arenaName, java.util.UUID playerId) {
+        Map<java.util.UUID, PlayerMatchProfile> profiles = playerProfiles.get(arenaName);
+        return profiles == null ? null : profiles.get(playerId);
+    }
+
     public void stop() {
         if (task != null) task.cancel();
         for (BukkitTask scheduled : scheduledBrokenEvents.values()) scheduled.cancel();
         scheduledBrokenEvents.clear();
         activeProfiles.clear();
+        playerProfiles.clear();
         previousStates.clear();
     }
 }
