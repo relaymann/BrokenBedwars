@@ -77,7 +77,7 @@ public final class EndingPresentation {
         player.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 120, 0, false, false, false));
         player.playSound(player.getLocation(), Sound.AMBIENT_CAVE, 0.7f, 0.55f);
 
-        BukkitTask spawnTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        scheduleTracked(35L, () -> {
             if (!player.isOnline() || !player.getWorld().equals(apparition.getWorld())) return;
             ArmorStand carrier = apparition.getWorld().spawn(apparition, ArmorStand.class, stand -> {
                 stand.setInvisible(true);
@@ -98,7 +98,7 @@ public final class EndingPresentation {
                         + BROKEN_END_MODEL + "' is not installed.");
             }
             ArmorStand finalCarrier = carrier;
-            BukkitTask gazeTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            scheduleTracked(45L, () -> {
                 if (!player.isOnline() || !finalCarrier.isValid()) return;
                 Location target = player.getEyeLocation();
                 Vector look = target.toVector().subtract(finalCarrier.getLocation().toVector());
@@ -106,10 +106,9 @@ public final class EndingPresentation {
                 facing.setDirection(look);
                 finalCarrier.teleport(facing);
                 player.playSound(player.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, 0.65f, 0.65f);
-            }, 45L);
-            track(gazeTask);
+            });
 
-            BukkitTask vanishTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            scheduleTracked(85L, () -> {
                 if (finalCarrier.isValid()) {
                     if (plugin.getModelEngineBridge() != null) {
                         plugin.getModelEngineBridge().removeModel(finalCarrier, BROKEN_END_MODEL);
@@ -120,23 +119,30 @@ public final class EndingPresentation {
                     player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.45f, 0.45f);
                     player.playSound(player.getLocation(), Sound.AMBIENT_CAVE, 0.0f, 1.0f);
                 }
-            }, 85L);
-            track(vanishTask);
+            });
 
-            BukkitTask resultTask = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            scheduleTracked(105L, () -> {
                 if (!player.isOnline()) return;
                 player.removePotionEffect(PotionEffectType.BLINDNESS);
                 player.removePotionEffect(PotionEffectType.DARKNESS);
                 player.sendTitle("You win!", "", 5, 45, 10);
-            }, 105L);
-            track(resultTask);
-        }, 35L);
-        track(spawnTask);
+            });
+        });
     }
 
-    private void track(BukkitTask task) {
+    private void scheduleTracked(long delay, Runnable action) {
+        BukkitTask[] reference = new BukkitTask[1];
+        reference[0] = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            try {
+                action.run();
+            } finally {
+                synchronized (activeTasks) {
+                    activeTasks.remove(reference[0]);
+                }
+            }
+        }, delay);
         synchronized (activeTasks) {
-            activeTasks.add(task);
+            activeTasks.add(reference[0]);
         }
     }
 
