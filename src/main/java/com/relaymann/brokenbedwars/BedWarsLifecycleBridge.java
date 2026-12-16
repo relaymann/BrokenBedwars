@@ -1,22 +1,19 @@
 package com.relaymann.brokenbedwars;
 
 import org.bukkit.Bukkit;
-import org.bukkit.plugin.Plugin;
 import org.bukkit.entity.Player;
-import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.ArrayList;
-import java.util.UUID;
-import java.util.UUID;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.logging.Level;
 
 /**
- * Bridges Screaming BedWars without linking against implementation internals.
- * The adapter intentionally uses the stable public API surface so the addon
- * can run with the latest 0.2.x release and newer API generations.
+ * Bridges Screaming BedWars through its public API without linking against
+ * implementation classes that may change between plugin releases.
  */
 public final class BedWarsLifecycleBridge {
     private final BrokenBedWarsPlugin plugin;
@@ -47,16 +44,18 @@ public final class BedWarsLifecycleBridge {
     private void poll() {
         try {
             Plugin bedWars = Bukkit.getPluginManager().getPlugin("BedWars");
+            if (bedWars == null || !bedWars.isEnabled()) return;
+            ClassLoader bedWarsLoader = bedWars.getClass().getClassLoader();
             Class<?> apiType = Class.forName(
-                    "org.screamingsandals.bedwars.api.BedwarsAPI", true, bedWars.getClass().getClassLoader());
+                    "org.screamingsandals.bedwars.api.BedwarsAPI", true, bedWarsLoader);
+            Class<?> gameApi = Class.forName(
+                    "org.screamingsandals.bedwars.api.game.Game", true, bedWarsLoader);
             Object api = apiType.getMethod("getInstance").invoke(null);
             Object gamesValue = apiType.getMethod("getGames").invoke(api);
             if (!(gamesValue instanceof Iterable<?> games)) return;
 
             Map<String, String> seen = new HashMap<>();
             for (Object game : games) {
-                Class<?> gameApi = Class.forName(
-                        "org.screamingsandals.bedwars.api.game.Game", true, bedWars.getClass().getClassLoader());
                 String id = String.valueOf(gameApi.getMethod("getName").invoke(game));
                 String state = String.valueOf(gameApi.getMethod("getStatus").invoke(game));
                 seen.put(id, state);
@@ -66,12 +65,22 @@ public final class BedWarsLifecycleBridge {
                     MatchProfile profile = plugin.getAnomalyDirector().createMatchProfile(id);
                     activeProfiles.put(id, profile);
                     if (profile.phase() != AnomalyPhase.NORMAL) {
-                        plugin.getStorage().addWorldInstability(plugin.getConfig().getDouble("world-instability.anomaly-increase", 0.002));
-                        recordPlayerEncounters(game, bedWars.getClass().getClassLoader());
+                        plugin.getStorage().addWorldInstability(
+                                plugin.getConfig().getDouble("world-instability.anomaly-increase", 0.002));
+                        List<Player> participants = readConnectedPlayers(game, gameApi);
+                        for (Player player : participants) {
+                            plugin.getStorage().recordEncounter(player.getUniqueId());
+                        }
+                        if (profile.phase() == AnomalyPhase.BROKEN) {
+                            scheduledBrokenEvents.put(id, brokenPhaseEvent.schedule(
+                                    participants, profile, () -> activeProfiles.get(id) == profile));
+                        }
                     }
                     plugin.getLogger().fine("Assigned a hidden anomaly profile to arena " + id + ".");
                 } else if (isConcluded(state) && "RUNNING".equals(previous)) {
                     MatchProfile profile = activeProfiles.remove(id);
+                    BukkitTask brokenTask = scheduledBrokenEvents.remove(id);
+                    if (brokenTask != null) brokenTask.cancel();
                     if (profile != null) {
                         plugin.getPostMatchDirector().onMatchConcluded(game, profile);
                     }
@@ -92,16 +101,15 @@ public final class BedWarsLifecycleBridge {
         }
     }
 
-    private List<Player> readConnectedPlayers(Object game, ClassLoader bedWarsLoader) throws ReflectiveOperationException {
-        Class<?> gameApi = Class.forName(
-                "org.screamingsandals.bedwars.api.game.Game", true, bedWarsLoader);
+    private List<Player> readConnectedPlayers(Object game, Class<?> gameApi)
+            throws ReflectiveOperationException {
         Object connected = gameApi.getMethod("getConnectedPlayers").invoke(game);
-        if (!(connected instanceof Iterable<?> players)) return;
+        if (!(connected instanceof Iterable<?> players)) return List.of();
+        List<Player> result = new ArrayList<>();
         for (Object player : players) {
-            if (player instanceof org.bukkit.entity.Player bukkitPlayer) {
-                plugin.getStorage().recordEncounter(bukkitPlayer.getUniqueId());
-            }
+            if (player instanceof Player bukkitPlayer) result.add(bukkitPlayer);
         }
+        return result;
     }
 
     private static boolean isConcluded(String state) {
@@ -121,6 +129,8 @@ public final class BedWarsLifecycleBridge {
 
     public void stop() {
         if (task != null) task.cancel();
+        for (BukkitTask scheduled : scheduledBrokenEvents.values()) scheduled.cancel();
+        scheduledBrokenEvents.clear();
         activeProfiles.clear();
         previousStates.clear();
     }
