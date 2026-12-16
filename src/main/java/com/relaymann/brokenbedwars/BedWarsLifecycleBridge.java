@@ -2,10 +2,14 @@ package com.relaymann.brokenbedwars;
 
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
+import org.bukkit.entity.Player;
+import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.UUID;
 import java.util.UUID;
 import java.util.logging.Level;
 
@@ -18,11 +22,14 @@ public final class BedWarsLifecycleBridge {
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, String> previousStates = new HashMap<>();
     private final Map<String, MatchProfile> activeProfiles = new HashMap<>();
+    private final Map<String, BukkitTask> scheduledBrokenEvents = new HashMap<>();
+    private final BrokenPhaseEvent brokenPhaseEvent;
     private BukkitTask task;
     private boolean warned;
 
     public BedWarsLifecycleBridge(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
+        this.brokenPhaseEvent = new BrokenPhaseEvent(plugin);
     }
 
     public void start() {
@@ -85,7 +92,7 @@ public final class BedWarsLifecycleBridge {
         }
     }
 
-    private void recordPlayerEncounters(Object game, ClassLoader bedWarsLoader) throws ReflectiveOperationException {
+    private List<Player> readConnectedPlayers(Object game, ClassLoader bedWarsLoader) throws ReflectiveOperationException {
         Class<?> gameApi = Class.forName(
                 "org.screamingsandals.bedwars.api.game.Game", true, bedWarsLoader);
         Object connected = gameApi.getMethod("getConnectedPlayers").invoke(game);
