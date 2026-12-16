@@ -12,16 +12,30 @@ public final class PostMatchDirector {
     public boolean shouldTriggerEnding(MatchProfile profile) {
         if (!plugin.getConfig().getBoolean("ending.enabled", true)) return false;
 
-        double normal = plugin.getConfig().getDouble("phases.normal", 0.0);
-        double unusual = plugin.getConfig().getDouble("phases.unusual", 0.0);
-        double disturbed = plugin.getConfig().getDouble("phases.disturbed", 0.0);
-        double corrupted = plugin.getConfig().getDouble("phases.corrupted", 0.0);
-        double broken = plugin.getConfig().getDouble("phases.broken", 0.0);
-        double total = normal + unusual + disturbed + corrupted + broken;
-        if (total <= 0.0 || broken <= 0.0) return false;
+        double maximumWeight = 0.0;
+        double[] weights = new double[5];
+        AnomalyPhase[] phases = AnomalyPhase.values();
+        for (int i = 0; i < phases.length; i++) {
+            double weight = plugin.getConfig().getDouble("phases." + phases[i].name().toLowerCase(), 0.0);
+            if (!Double.isFinite(weight) || weight <= 0.0) continue;
+            weights[i] = weight;
+            maximumWeight = Math.max(maximumWeight, weight);
+        }
+        if (maximumWeight <= 0.0) return false;
+
+        double scaledTotal = 0.0;
+        double scaledBroken = 0.0;
+        for (int i = 0; i < weights.length; i++) {
+            double scaled = weights[i] / maximumWeight;
+            scaledTotal += scaled;
+            if (phases[i] == AnomalyPhase.BROKEN) scaledBroken = scaled;
+        }
+        if (scaledBroken <= 0.0 || scaledTotal <= 0.0) return false;
 
         double relativeRarity = plugin.getConfig().getDouble("ending.relative-rarity", 0.1);
-        double chance = Math.max(0.0, Math.min(1.0, (broken / total) * relativeRarity));
+        if (!Double.isFinite(relativeRarity)) relativeRarity = 0.1;
+        relativeRarity = Math.max(0.0, Math.min(1.0, relativeRarity));
+        double chance = (scaledBroken / scaledTotal) * relativeRarity;
         double uptime = plugin.getUptimeMultiplier();
         double instability = plugin.getStorage().getWorldInstability();
         double historyFactor = 1.0 + (instability / (instability + 1.0)) * 0.5;
@@ -29,7 +43,6 @@ public final class PostMatchDirector {
 
         return ThreadLocalRandom.current().nextDouble() < chance;
     }
-
     public void onMatchConcluded(Object game, MatchProfile profile) {
         if (shouldTriggerEnding(profile)) {
             plugin.getEndingPresentation().queue(game, profile);
