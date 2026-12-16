@@ -110,10 +110,8 @@ public final class BedWarsLifecycleBridge {
                         Map<java.util.UUID, PlayerMatchProfile> individual = playerProfiles.get(id);
                         MatchProfile profile = activeProfiles.get(id);
                         if (individual != null && profile != null) {
-                            java.util.Set<java.util.UUID> currentIds = new java.util.HashSet<>();
                             for (Player player : participants) {
                                 java.util.UUID playerId = player.getUniqueId();
-                                currentIds.add(playerId);
                                 individual.computeIfAbsent(playerId, ignored -> {
                                     if (profile.phase() != AnomalyPhase.NORMAL) {
                                         plugin.getStorage().recordEncounter(playerId);
