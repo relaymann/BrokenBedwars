@@ -37,7 +37,8 @@ public final class BedWarsLifecycleBridge {
             Bukkit.getPluginManager().disablePlugin(plugin);
             return;
         }
-        task = Bukkit.getScheduler().runTaskTimer(plugin, this::poll, 20L, 20L);
+        long interval = Math.max(1L, plugin.getConfig().getLong("integration.poll-interval-ticks", 5L));
+        task = Bukkit.getScheduler().runTaskTimer(plugin, this::poll, interval, interval);
         plugin.getLogger().info("Connected to Screaming BedWars " + bedWars.getDescription().getVersion()
                 + " through its public game API.");
     }
