@@ -20,7 +20,7 @@ public final class AnomalyDirector {
         double uptime = plugin.getUptimeMultiplier();
         double instability = plugin.getStorage().getWorldInstability();
         double historyFactor = 1.0 + (instability / (instability + 1.0)) * 0.5;
-        double total = 0.0;
+        double maximumWeight = 0.0;
 
         for (AnomalyPhase phase : AnomalyPhase.values()) {
             double base = plugin.getConfig().getDouble("phases." + phase.name().toLowerCase(), 0.0);
@@ -29,14 +29,16 @@ public final class AnomalyDirector {
                     : base * uptime * historyFactor;
             if (Double.isFinite(adjusted) && adjusted > 0.0) {
                 weights.put(phase, adjusted);
-                total += adjusted;
+                maximumWeight = Math.max(maximumWeight, adjusted);
             }
         }
 
-        if (total <= 0.0) return AnomalyPhase.NORMAL;
+        if (maximumWeight <= 0.0) return AnomalyPhase.NORMAL;
+        double total = weights.values().stream().mapToDouble(weight -> weight / maximumWeight).sum();
+        if (!Double.isFinite(total) || total <= 0.0) return AnomalyPhase.NORMAL;
         double selected = ThreadLocalRandom.current().nextDouble(total);
         for (Map.Entry<AnomalyPhase, Double> entry : weights.entrySet()) {
-            selected -= entry.getValue();
+            selected -= entry.getValue() / maximumWeight;
             if (selected <= 0.0) return entry.getKey();
         }
         return AnomalyPhase.NORMAL;
