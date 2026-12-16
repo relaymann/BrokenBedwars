@@ -37,8 +37,13 @@ public final class PostMatchDirector {
 
     public void onMatchConcluded(Object game, MatchProfile profile) {
         if (shouldTriggerEnding(profile)) {
-            plugin.getLogger().fine("A post-match event profile was selected for arena " + profile.matchId() + ".");
             plugin.getEndingPresentation().queue(game, profile);
+        }
+    }
+
+    public void onMatchConcluded(MatchProfile profile, java.util.List<java.util.UUID> participants) {
+        if (shouldTriggerEnding(profile)) {
+            plugin.getEndingPresentation().queue(profile, participants);
         }
     }
 }
