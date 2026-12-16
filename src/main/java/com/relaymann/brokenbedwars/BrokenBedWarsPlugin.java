@@ -8,6 +8,9 @@ import java.sql.SQLException;
 public final class BrokenBedWarsPlugin extends JavaPlugin {
     private HistoryStore storage;
     private AnomalyDirector anomalyDirector;
+    private PostMatchDirector postMatchDirector;
+    private EndingPresentation endingPresentation;
+    private BedWarsLifecycleBridge lifecycleBridge;
     private long sessionStartedAt;
 
     @Override
@@ -26,6 +29,11 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
             return;
         }
         anomalyDirector = new AnomalyDirector(this);
+        postMatchDirector = new PostMatchDirector(this);
+        endingPresentation = new EndingPresentation(this);
+        lifecycleBridge = new BedWarsLifecycleBridge(this);
+        lifecycleBridge.start();
+        if (!isEnabled()) return;
         BrokenBedWarsCommand command = new BrokenBedWarsCommand(this);
         if (getCommand("brokenbedwars") != null) {
             getCommand("brokenbedwars").setExecutor(command);
@@ -36,6 +44,7 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (lifecycleBridge != null) lifecycleBridge.stop();
         if (storage != null) storage.close();
     }
 
@@ -52,5 +61,17 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
 
     public AnomalyDirector getAnomalyDirector() {
         return anomalyDirector;
+    }
+
+    public PostMatchDirector getPostMatchDirector() {
+        return postMatchDirector;
+    }
+
+    public EndingPresentation getEndingPresentation() {
+        return endingPresentation;
+    }
+
+    public BedWarsLifecycleBridge getLifecycleBridge() {
+        return lifecycleBridge;
     }
 }
