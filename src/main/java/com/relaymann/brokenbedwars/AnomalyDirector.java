@@ -11,6 +11,10 @@ public final class AnomalyDirector {
         this.plugin = plugin;
     }
 
+    public MatchProfile createMatchProfile(String matchId) {
+        return MatchProfile.create(matchId, selectPhase());
+    }
+
     public AnomalyPhase selectPhase() {
         Map<AnomalyPhase, Double> weights = new EnumMap<>(AnomalyPhase.class);
         double uptime = plugin.getUptimeMultiplier();
