@@ -12,8 +12,19 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 public final class NullDialogueListener implements Listener {
+    private static final Pattern WORD_SEPARATOR = Pattern.compile("[^\\p{L}\\p{N}_]+");
+    private static final String[] CONDITION_WORDS = {
+            "okay", "ok", "alright", "well", "health", "healthy", "hurt", "injured",
+            "sick", "safe", "sane", "mental", "mind", "feel", "alive", "sanity",
+            "insane", "crazy", "remember", "memory", "pain", "broken", "wrong",
+            "scared", "afraid", "fear", "thought", "think", "head", "voice",
+            "hearing", "sleep", "dream", "lost", "control", "self", "unwell",
+            "disturbed", "traumatized", "trauma", "suicidal", "suffering"
+    };
+
     private final BrokenBedWarsPlugin plugin;
     private final Map<UUID, Long> lastReplyAt = new HashMap<>();
 
@@ -34,36 +45,38 @@ public final class NullDialogueListener implements Listener {
         if (!player.isOnline() || plugin.getLifecycleBridge() == null
                 || !plugin.getLifecycleBridge().isPlayerInBrokenMatch(player.getUniqueId())) return;
 
+        String response = responseFor(message);
+        if (response == null) return;
+
         long now = System.currentTimeMillis();
         long previous = lastReplyAt.getOrDefault(player.getUniqueId(), 0L);
         if (now - previous < 1500L) return;
-
-        String response = responseFor(message);
-        if (response == null) return;
 
         lastReplyAt.put(player.getUniqueId(), now);
         player.sendMessage(response);
     }
 
     private static String responseFor(String message) {
-        if (containsWord(message, "hello") || (containsWord(message, "hi") && containsWord(message, "null"))) {
-            return "[REDACTED]";
-        }
-        if (containsAnyWord(message, "okay", "ok", "health", "healthy", "hurt", "injured",
-                "sick", "safe", "sane", "mental", "mind", "feel", "alive", "sanity",
-                "insane", "crazy", "remember", "memory", "pain")) {
+        if (containsWord(message, "hello")) return "[REDACTED]";
+        if (containsAnyWord(message, CONDITION_WORDS)
+                || containsPhrase(message, "how are you")
+                || containsPhrase(message, "what happened to you")
+                || containsPhrase(message, "what is wrong with you")
+                || containsPhrase(message, "are you okay")
+                || containsPhrase(message, "are you ok")
+                || containsPhrase(message, "are you alright")
+                || containsPhrase(message, "are you all right")) {
             return "No.";
         }
-        if (containsWord(message, "null")) {
-            return "Help me.";
-        }
+        if (containsWord(message, "null")) return "Help me.";
         return null;
     }
 
     private static boolean containsWord(String message, String word) {
-        return java.util.regex.Pattern.compile("(?<![\\\\p{L}\\\\p{N}_])"
-                + java.util.regex.Pattern.quote(word)
-                + "(?![\\\\p{L}\\\\p{N}_])").matcher(message).find();
+        for (String token : WORD_SEPARATOR.split(message)) {
+            if (token.equals(word)) return true;
+        }
+        return false;
     }
 
     private static boolean containsAnyWord(String message, String... words) {
@@ -71,5 +84,9 @@ public final class NullDialogueListener implements Listener {
             if (containsWord(message, word)) return true;
         }
         return false;
+    }
+
+    private static boolean containsPhrase(String message, String phrase) {
+        return message.contains(phrase);
     }
 }
