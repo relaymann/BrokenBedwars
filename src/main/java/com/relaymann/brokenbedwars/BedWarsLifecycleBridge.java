@@ -65,23 +65,25 @@ public final class BedWarsLifecycleBridge {
                 if ("RUNNING".equals(state) && !"RUNNING".equals(previous)) {
                     MatchProfile profile = plugin.getAnomalyDirector().createMatchProfile(id);
                     activeProfiles.put(id, profile);
+                    List<Player> participants = readConnectedPlayers(game, gameApi);
+                    Map<java.util.UUID, PlayerMatchProfile> individual = new HashMap<>();
+                    for (Player player : participants) {
+                        individual.put(player.getUniqueId(), PlayerMatchProfile.create(
+                                player.getUniqueId(), profile,
+                                plugin.getStorage().getEncounterCount(player.getUniqueId()),
+                                plugin.getStorage().getPlayerDiscoveryCount(player.getUniqueId())));
+                        if (profile.phase() != AnomalyPhase.NORMAL) {
+                            plugin.getStorage().recordEncounter(player.getUniqueId());
+                        }
+                    }
+                    playerProfiles.put(id, individual);
                     if (profile.phase() != AnomalyPhase.NORMAL) {
                         plugin.getStorage().addWorldInstability(
                                 plugin.getConfig().getDouble("world-instability.anomaly-increase", 0.002));
-                        List<Player> participants = readConnectedPlayers(game, gameApi);
-                        Map<java.util.UUID, PlayerMatchProfile> individual = new HashMap<>();
-                        for (Player player : participants) {
-                            individual.put(player.getUniqueId(), PlayerMatchProfile.create(
-                                    player.getUniqueId(), profile,
-                                    plugin.getStorage().getEncounterCount(player.getUniqueId()),
-                                    plugin.getStorage().getPlayerDiscoveryCount(player.getUniqueId())));
-                            plugin.getStorage().recordEncounter(player.getUniqueId());
-                        }
-                        playerProfiles.put(id, individual);
-                        if (profile.phase() == AnomalyPhase.BROKEN) {
-                            scheduledBrokenEvents.put(id, brokenPhaseEvent.schedule(
-                                    participants, profile, () -> activeProfiles.get(id) == profile));
-                        }
+                    }
+                    if (profile.phase() == AnomalyPhase.BROKEN) {
+                        scheduledBrokenEvents.put(id, brokenPhaseEvent.schedule(
+                                participants, profile, () -> activeProfiles.get(id) == profile));
                     }
                     plugin.getLogger().fine("Assigned a hidden anomaly profile to arena " + id + ".");
                 } else if (isConcluded(state) && "RUNNING".equals(previous)) {
