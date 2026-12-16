@@ -11,7 +11,9 @@ import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -21,6 +23,7 @@ public final class EndingPresentation {
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, PendingEnding> pending = new ConcurrentHashMap<>();
     private final List<BukkitTask> activeTasks = new ArrayList<>();
+    private final Set<ArmorStand> activeCarriers = new HashSet<>();
 
     public EndingPresentation(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
@@ -91,6 +94,7 @@ public final class EndingPresentation {
                 stand.setArms(false);
                 stand.setCustomNameVisible(false);
             });
+            activeCarriers.add(carrier);
             boolean attached = plugin.getModelEngineBridge() != null
                     && plugin.getModelEngineBridge().applyModel(carrier, BROKEN_END_MODEL);
             if (!attached) {
@@ -115,6 +119,7 @@ public final class EndingPresentation {
                     }
                     finalCarrier.remove();
                 }
+                activeCarriers.remove(finalCarrier);
                 if (player.isOnline()) {
                     player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.45f, 0.45f);
                     player.playSound(player.getLocation(), Sound.AMBIENT_CAVE, 0.0f, 1.0f);
@@ -159,6 +164,13 @@ public final class EndingPresentation {
             for (BukkitTask task : activeTasks) task.cancel();
             activeTasks.clear();
         }
+        for (ArmorStand carrier : new ArrayList<>(activeCarriers)) {
+            if (plugin.getModelEngineBridge() != null) {
+                plugin.getModelEngineBridge().removeModel(carrier, BROKEN_END_MODEL);
+            }
+            if (carrier.isValid()) carrier.remove();
+        }
+        activeCarriers.clear();
         pending.clear();
     }
 
