@@ -1,0 +1,79 @@
+package com.relaymann.brokenbedwars;
+
+import org.bukkit.Bukkit;
+import org.bukkit.plugin.Plugin;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+
+public final class ModelEngineBridge {
+    private static final String RESOURCE_PREFIX = "models/";
+    private final BrokenBedWarsPlugin plugin;
+
+    public ModelEngineBridge(BrokenBedWarsPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    public void installBundledModels() {
+        Plugin modelEngine = Bukkit.getPluginManager().getPlugin("ModelEngine");
+        if (modelEngine == null || !modelEngine.isEnabled()) {
+            plugin.getLogger().severe("ModelEngine is required but is not enabled. Disabling Broken BedWars.");
+            Bukkit.getPluginManager().disablePlugin(plugin);
+            return;
+        }
+
+        Path destination = modelEngine.getDataFolder().toPath().resolve("blueprints").resolve("BrokenBedWars");
+        List<String> installed = new ArrayList<>();
+
+        try {
+            Files.createDirectories(destination);
+            try (JarFile jar = new JarFile(plugin.getFile())) {
+                Enumeration<JarEntry> entries = jar.entries();
+                while (entries.hasMoreElements()) {
+                    JarEntry entry = entries.nextElement();
+                    if (entry.isDirectory() || !entry.getName().startsWith(RESOURCE_PREFIX)
+                            || !entry.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".bbmodel")) {
+                        continue;
+                    }
+
+                    String relative = entry.getName().substring(RESOURCE_PREFIX.length());
+                    Path target = destination.resolve(relative).normalize();
+                    if (!target.startsWith(destination) || relative.isBlank()) {
+                        continue;
+                    }
+
+                    Files.createDirectories(target.getParent());
+                    try (InputStream input = jar.getInputStream(entry)) {
+                        Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                    installed.add(relative);
+                }
+            }
+        } catch (IOException exception) {
+            plugin.getLogger().severe("Could not install bundled ModelEngine blueprints: " + exception.getMessage());
+            return;
+        }
+
+        if (installed.isEmpty()) {
+            plugin.getLogger().info("ModelEngine integration is ready. No bundled .bbmodel assets are present yet.");
+            return;
+        }
+
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            boolean reloaded = Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "meg reload models");
+            if (reloaded) {
+                plugin.getLogger().info("Installed and reloaded " + installed.size() + " bundled ModelEngine model(s).");
+            } else {
+                plugin.getLogger().severe("Bundled models were copied, but ModelEngine did not accept 'meg reload models'.");
+            }
+        });
+    }
+}
