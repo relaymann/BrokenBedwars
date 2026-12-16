@@ -5,7 +5,7 @@ api-version: '26.2'
 author: relaymann
 description: A subtle, persistent horror layer for BedWars.
 load: POSTWORLD
-depend: [BedWars, packetevents]
+depend: [BedWars, packetevents, ModelEngine]
 softdepend: [Geyser-Spigot, floodgate]
 commands:
   brokenbedwars:
