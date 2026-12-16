@@ -23,7 +23,7 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
             if (!getDataFolder().exists() && !getDataFolder().mkdirs()) {
                 throw new IllegalStateException("Could not create plugin data directory");
             }
-            storage = new HistoryStore(database);
+            storage = new HistoryStore(database, getConfig().getDouble("world-instability.starting-value", 0.0));
         } catch (SQLException exception) {
             getLogger().severe("Could not initialize the bundled SQLite database: " + exception.getMessage());
             getServer().getPluginManager().disablePlugin(this);
