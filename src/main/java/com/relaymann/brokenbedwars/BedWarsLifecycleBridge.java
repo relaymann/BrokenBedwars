@@ -19,6 +19,7 @@ public final class BedWarsLifecycleBridge {
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, String> previousStates = new HashMap<>();
     private final Map<String, MatchProfile> activeProfiles = new HashMap<>();
+    private final Map<String, Map<java.util.UUID, PlayerMatchProfile>> playerProfiles = new HashMap<>();
     private final Map<String, BukkitTask> scheduledBrokenEvents = new HashMap<>();
     private final BrokenPhaseEvent brokenPhaseEvent;
     private BukkitTask task;
