@@ -17,7 +17,9 @@ public final class HistoryStore implements AutoCloseable {
         SQLiteDataSource source = new SQLiteDataSource();
         source.setUrl("jdbc:sqlite:" + file.getAbsolutePath());
         this.dataSource = source;
-        initialize(startingInstability);
+        double initial = Double.isFinite(startingInstability)
+                ? Math.max(0.0, Math.min(100.0, startingInstability)) : 0.0;
+        initialize(initial);
     }
 
     private void initialize(double startingInstability) throws SQLException {
@@ -27,7 +29,7 @@ public final class HistoryStore implements AutoCloseable {
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS player_discoveries (uuid TEXT NOT NULL, discovery_key TEXT NOT NULL, discovered_at INTEGER NOT NULL, PRIMARY KEY(uuid, discovery_key))");
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS server_discoveries (discovery_key TEXT PRIMARY KEY, discovered_at INTEGER NOT NULL)");
             try (PreparedStatement insert = connection.prepareStatement("INSERT OR IGNORE INTO server_state(key, value) VALUES ('world_instability', ?)")) {
-                insert.setDouble(1, Math.max(0.0, Math.min(100.0, startingInstability)));
+                insert.setDouble(1, startingInstability);
                 insert.executeUpdate();
             }
         }
@@ -37,7 +39,9 @@ public final class HistoryStore implements AutoCloseable {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement query = connection.prepareStatement("SELECT value FROM server_state WHERE key = 'world_instability'");
              ResultSet result = query.executeQuery()) {
-            return result.next() ? result.getDouble(1) : 0.0;
+            if (!result.next()) return 0.0;
+            double value = result.getDouble(1);
+            return Double.isFinite(value) ? Math.max(0.0, Math.min(100.0, value)) : 0.0;
         } catch (SQLException exception) {
             throw new IllegalStateException("Unable to read world instability", exception);
         }
