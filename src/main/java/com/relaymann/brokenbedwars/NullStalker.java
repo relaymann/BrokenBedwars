@@ -18,7 +18,7 @@ public final class NullStalker {
     private static final String MODEL_ID = "brokenbedwars:null";
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, BukkitTask> matchTasks = new HashMap<>();
-    private final Map<String, List<ArmorStand>> apparitions = new HashMap<>();
+    private final Map<String, List<Apparition>> apparitions = new HashMap<>();
 
     public NullStalker(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
@@ -30,23 +30,33 @@ public final class NullStalker {
         stop(arena);
         long interval = Math.max(200L, plugin.getConfig().getLong("null.stalk-interval-ticks", 600L));
         long initialDelay = ThreadLocalRandom.current().nextLong(100L, 301L);
+        long cadence = Math.max(100L, interval + ThreadLocalRandom.current().nextLong(-100L, 101L));
         BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (!matchStillActive.getAsBoolean()) {
                 stop(arena);
                 return;
             }
-            List<Player> online = participants.stream().filter(Player::isOnline).toList();
+            List<Player> online = participants.stream()
+                    .filter(Player::isOnline)
+                    .filter(player -> !hasApparition(arena, player.getUniqueId()))
+                    .toList();
             if (online.isEmpty()) return;
             Player target = online.get(ThreadLocalRandom.current().nextInt(online.size()));
             showDistantFigure(arena, target, profile.phase());
-        }, initialDelay, interval + ThreadLocalRandom.current().nextLong(-100L, 101L));
+        }, initialDelay, cadence);
         matchTasks.put(arena, task);
+    }
+
+    private boolean hasApparition(String arena, UUID playerId) {
+        List<Apparition> active = apparitions.get(arena);
+        return active != null && active.stream().anyMatch(apparition ->
+                apparition.targetId.equals(playerId) && apparition.figure.isValid());
     }
 
     private void showDistantFigure(String arena, Player target, AnomalyPhase phase) {
         if (!target.isOnline()) return;
-        Location eye = target.getEyeLocation();
-        Vector forward = eye.getDirection().setY(0).normalize();
+
+        Vector forward = target.getEyeLocation().getDirection().setY(0).normalize();
         if (forward.lengthSquared() < 0.01) forward = new Vector(0, 0, 1);
         double distance = switch (phase) {
             case NORMAL -> 0;
@@ -56,9 +66,22 @@ public final class NullStalker {
             case BROKEN -> randomDistance(10, 17);
         };
         if (distance <= 0) return;
-        Vector behind = forward.clone().multiply(-distance);
-        Location location = target.getLocation().clone().add(behind);
-        location.setY(target.getLocation().getY() - 1.0);
+
+        Location location = target.getLocation().clone()
+                .add(forward.clone().multiply(-distance));
+        location.setY(target.getLocation().getY());
+        if (!hasClearSpace(location)) {
+            boolean found = false;
+            for (int offset = 1; offset <= 3; offset++) {
+                Location candidate = location.clone().add(0, offset, 0);
+                if (hasClearSpace(candidate)) {
+                    location = candidate;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) return;
+        }
         location.setDirection(target.getLocation().toVector().subtract(location.toVector()));
 
         ArmorStand figure = location.getWorld().spawn(location, ArmorStand.class, stand -> {
@@ -71,24 +94,71 @@ public final class NullStalker {
             stand.setCollidable(false);
             stand.setBasePlate(false);
             stand.setArms(false);
+            stand.setCanPickupItems(false);
         });
+
         boolean attached = plugin.getModelEngineBridge() != null
                 && plugin.getModelEngineBridge().applyModel(figure, MODEL_ID);
         if (!attached) {
             figure.remove();
             return;
         }
-        apparitions.computeIfAbsent(arena, ignored -> new ArrayList<>()).add(figure);
-        long lifetime = phase == AnomalyPhase.UNUSUAL ? 80L : phase == AnomalyPhase.DISTURBED ? 100L : 120L;
-        BukkitTask vanish = Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (!figure.isValid()) return;
+
+        long lifetime = switch (phase) {
+            case UNUSUAL -> 100L;
+            case DISTURBED -> 140L;
+            case CORRUPTED -> 180L;
+            case BROKEN -> 220L;
+            case NORMAL -> 0L;
+        };
+        Apparition apparition = new Apparition(target.getUniqueId(), figure);
+        apparitions.computeIfAbsent(arena, ignored -> new ArrayList<>()).add(apparition);
+        apparition.vanishTask = Bukkit.getScheduler().runTaskLater(plugin,
+                () -> removeApparition(arena, apparition), lifetime);
+        apparition.gazeTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            if (!figure.isValid() || !target.isOnline() || !target.getWorld().equals(figure.getWorld())) {
+                removeApparition(arena, apparition);
+                return;
+            }
+            if (isStaringAt(target, figure)) {
+                target.playSound(target.getLocation(), "minecraft:ambient.cave", 1.0f, 0.65f);
+                removeApparition(arena, apparition);
+            }
+        }, 2L, 2L);
+    }
+
+    private static boolean hasClearSpace(Location location) {
+        return location.getBlock().isPassable()
+                && location.clone().add(0, 1, 0).getBlock().isPassable();
+    }
+
+    private static boolean isStaringAt(Player player, ArmorStand figure) {
+        Location eye = player.getEyeLocation();
+        Vector toward = figure.getLocation().toVector().subtract(eye.toVector());
+        double distanceSquared = toward.lengthSquared();
+        if (distanceSquared < 1.0 || distanceSquared > 64.0 * 64.0) return false;
+        Vector direction = eye.getDirection().normalize();
+        double alignment = direction.dot(toward.normalize());
+        return alignment >= 0.992 && player.hasLineOfSight(figure);
+    }
+
+    private void removeApparition(String arena, Apparition apparition) {
+        if (apparition.removed) return;
+        apparition.removed = true;
+        if (apparition.vanishTask != null) apparition.vanishTask.cancel();
+        if (apparition.gazeTask != null) apparition.gazeTask.cancel();
+        ArmorStand figure = apparition.figure;
+        if (figure.isValid()) {
             if (plugin.getModelEngineBridge() != null) {
                 plugin.getModelEngineBridge().removeModel(figure, MODEL_ID);
             }
             figure.remove();
-            List<ArmorStand> active = apparitions.get(arena);
-            if (active != null) active.remove(figure);
-        }, lifetime);
+        }
+        List<Apparition> active = apparitions.get(arena);
+        if (active != null) {
+            active.remove(apparition);
+            if (active.isEmpty()) apparitions.remove(arena);
+        }
     }
 
     private static double randomDistance(int min, int max) {
@@ -98,9 +168,13 @@ public final class NullStalker {
     public void stop(String arena) {
         BukkitTask task = matchTasks.remove(arena);
         if (task != null) task.cancel();
-        List<ArmorStand> active = apparitions.remove(arena);
+        List<Apparition> active = apparitions.remove(arena);
         if (active != null) {
-            for (ArmorStand figure : active) {
+            for (Apparition apparition : new ArrayList<>(active)) {
+                apparition.removed = true;
+                if (apparition.vanishTask != null) apparition.vanishTask.cancel();
+                if (apparition.gazeTask != null) apparition.gazeTask.cancel();
+                ArmorStand figure = apparition.figure;
                 if (figure.isValid()) {
                     if (plugin.getModelEngineBridge() != null) {
                         plugin.getModelEngineBridge().removeModel(figure, MODEL_ID);
@@ -114,5 +188,18 @@ public final class NullStalker {
     public void stopAll() {
         for (String arena : new ArrayList<>(matchTasks.keySet())) stop(arena);
         for (String arena : new ArrayList<>(apparitions.keySet())) stop(arena);
+    }
+
+    private static final class Apparition {
+        private final UUID targetId;
+        private final ArmorStand figure;
+        private BukkitTask vanishTask;
+        private BukkitTask gazeTask;
+        private boolean removed;
+
+        private Apparition(UUID targetId, ArmorStand figure) {
+            this.targetId = targetId;
+            this.figure = figure;
+        }
     }
 }
