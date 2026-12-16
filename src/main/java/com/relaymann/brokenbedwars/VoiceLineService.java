@@ -40,11 +40,23 @@ public final class VoiceLineService {
 
         float volume = (float) sounds.getDouble("volume." + lineKey, 0.8);
         float pitch = (float) sounds.getDouble("pitch." + lineKey, 1.0);
-        player.playSound(player.getLocation(), sound, SoundCategory.VOICE,
-                Math.max(0.0f, Math.min(4.0f, volume)),
-                Math.max(0.5f, Math.min(2.0f, pitch)));
+        if (!Float.isFinite(volume)) volume = 0.8f;
+        if (!Float.isFinite(pitch)) pitch = 1.0f;
+        try {
+            player.playSound(player.getLocation(), sound, SoundCategory.VOICE,
+                    Math.max(0.0f, Math.min(4.0f, volume)),
+                    Math.max(0.5f, Math.min(2.0f, pitch)));
+        } catch (IllegalArgumentException exception) {
+            plugin.getLogger().warning("Invalid sound configured for line '" + lineKey + "': " + sound);
+            return false;
+        }
         lastPlayed.put(cooldownKey, now);
         return true;
+    }
+
+    public void forget(UUID playerId) {
+        String prefix = playerId + ":";
+        lastPlayed.keySet().removeIf(key -> key.startsWith(prefix));
     }
 
     public void playToNearby(Player source, String lineKey, double radius) {
