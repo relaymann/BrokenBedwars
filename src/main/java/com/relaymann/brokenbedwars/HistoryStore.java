@@ -48,6 +48,16 @@ public final class HistoryStore implements AutoCloseable {
         }
     }
 
+    public synchronized void setWorldInstability(double value) {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement update = connection.prepareStatement("UPDATE server_state SET value = ? WHERE key = 'world_instability'")) {
+            update.setDouble(1, value);
+            update.executeUpdate();
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Unable to set world instability", exception);
+        }
+    }
+
     public synchronized void recordEncounter(UUID playerId) {
         try (Connection connection = dataSource.getConnection();
              PreparedStatement statement = connection.prepareStatement("INSERT INTO player_history(uuid, encounters) VALUES (?, 1) ON CONFLICT(uuid) DO UPDATE SET encounters = encounters + 1")) {
