@@ -34,11 +34,12 @@ public final class AnomalyDirector {
         }
 
         if (maximumWeight <= 0.0) return AnomalyPhase.NORMAL;
-        double total = weights.values().stream().mapToDouble(weight -> weight / maximumWeight).sum();
+        double scale = maximumWeight;
+        double total = weights.values().stream().mapToDouble(weight -> weight / scale).sum();
         if (!Double.isFinite(total) || total <= 0.0) return AnomalyPhase.NORMAL;
         double selected = ThreadLocalRandom.current().nextDouble(total);
         for (Map.Entry<AnomalyPhase, Double> entry : weights.entrySet()) {
-            selected -= entry.getValue() / maximumWeight;
+            selected -= entry.getValue() / scale;
             if (selected <= 0.0) return entry.getKey();
         }
         return AnomalyPhase.NORMAL;
