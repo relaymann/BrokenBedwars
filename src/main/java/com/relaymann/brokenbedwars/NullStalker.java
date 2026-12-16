@@ -17,17 +17,20 @@ import java.util.concurrent.ThreadLocalRandom;
 public final class NullStalker {
     private static final String MODEL_ID = "brokenbedwars:null";
     private final BrokenBedWarsPlugin plugin;
+    private final MatchAtmosphere atmosphere;
     private final Map<String, BukkitTask> matchTasks = new HashMap<>();
     private final Map<String, List<Apparition>> apparitions = new HashMap<>();
 
     public NullStalker(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
+        this.atmosphere = new MatchAtmosphere(plugin);
     }
 
     public void start(String arena, MatchProfile profile, List<Player> participants,
                       java.util.function.BooleanSupplier matchStillActive) {
         if (profile.phase() == AnomalyPhase.NORMAL || participants.isEmpty()) return;
         stop(arena);
+        atmosphere.start(arena, profile, participants, matchStillActive);
         long interval = Math.max(200L, plugin.getConfig().getLong("null.stalk-interval-ticks", 600L));
         long initialDelay = ThreadLocalRandom.current().nextLong(100L, 301L);
         long cadence = Math.max(100L, interval + ThreadLocalRandom.current().nextLong(-100L, 101L));
@@ -121,8 +124,14 @@ public final class NullStalker {
                 return;
             }
             if (isStaringAt(target, figure)) {
-                target.playSound(target.getLocation(), "minecraft:ambient.cave", 1.0f, 0.65f);
-                removeApparition(arena, apparition);
+                apparition.gazeTicks += 2;
+                if (apparition.gazeTicks >= 60) {
+                    target.playSound(target.getLocation(), "minecraft:ambient.cave", 1.0f, 0.65f);
+                    atmosphere.triggerFog(arena, participants, phase);
+                    removeApparition(arena, apparition);
+                }
+            } else {
+                apparition.gazeTicks = 0;
             }
         }, 2L, 2L);
     }
@@ -166,6 +175,7 @@ public final class NullStalker {
     }
 
     public void stop(String arena) {
+        atmosphere.stop(arena);
         BukkitTask task = matchTasks.remove(arena);
         if (task != null) task.cancel();
         List<Apparition> active = apparitions.remove(arena);
@@ -196,6 +206,7 @@ public final class NullStalker {
         private BukkitTask vanishTask;
         private BukkitTask gazeTask;
         private boolean removed;
+        private int gazeTicks;
 
         private Apparition(UUID targetId, ArmorStand figure) {
             this.targetId = targetId;
