@@ -9,6 +9,7 @@ Broken BedWars is a subtle horror addon for Screaming BedWars. Ordinary BedWars 
 - Java 25
 - Screaming BedWars 0.2.45 (current stable release)
 - PacketEvents
+- ModelEngine 4
 
 SQLite JDBC is bundled into the plugin jar. Geyser and Floodgate are optional integrations; Bedrock presentation will use compatible alternatives where Java client effects differ.
 
@@ -25,6 +26,7 @@ The shaded plugin jar is produced at `build/libs/BrokenBedwars-0.1.0-SNAPSHOT.ja
 ## Current implementation
 
 - Plugin bootstrap and dependency declarations
+- Required ModelEngine 4 integration with automatic installation and reload of bundled Blockbench blueprints
 - Bundled SQLite persistence for world instability, shared discoveries, individual discoveries, and player encounter history
 - Session-only uptime multiplier, reset on every server startup
 - Configurable anomaly phase weighting with diminishing returns from persistent instability
@@ -34,4 +36,4 @@ The shaded plugin jar is produced at `build/libs/BrokenBedwars-0.1.0-SNAPSHOT.ja
 - Configurable voice-line registry with per-player cooldowns and an admin playback test
 - Independent post-match rarity roll and pending-event queue for The Ending
 
-Voice-line identifiers are registered in `sound-lines.yml`; actual recordings and a resource pack are supplied separately. The Ending's rarity roll and participant snapshot are implemented, but its visual sequence is waiting on the audience decision and a safe arena handoff. Phase weights in `config.yml` are provisional and configurable.
+Bundled ModelEngine `.bbmodel` files are installed automatically into ModelEngine's `blueprints/BrokenBedWars` directory and reloaded at startup; no manual blueprint import or ModelEngine config edits are required. ModelEngine still generates the client resource pack, which must be distributed using the server's resource-pack delivery setup. Voice-line identifiers are registered in `sound-lines.yml`; actual recordings and a resource pack are supplied separately. The Ending's rarity roll and participant snapshot are implemented, but its visual sequence is waiting on the audience decision and a safe arena handoff. Phase weights in `config.yml` are provisional and configurable.
