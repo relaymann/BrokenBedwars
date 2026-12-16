@@ -36,7 +36,6 @@ null:
 lighting:
   # Only active from Unusual onward. Torches are extinguished permanently for that match.
   extinguish-check-interval-ticks: 100
-  torch-search-attempts: 18
   extinguish-chance:
     unusual: 0.025
     disturbed: 0.05
