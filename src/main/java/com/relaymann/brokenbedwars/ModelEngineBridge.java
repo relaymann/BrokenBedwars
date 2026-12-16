@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.net.URISyntaxException;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Enumeration;
@@ -41,7 +42,7 @@ public final class ModelEngineBridge {
 
         try {
             Files.createDirectories(destination);
-            try (JarFile jar = new JarFile(plugin.getFile())) {
+            try (JarFile jar = new JarFile(Path.of(plugin.getClass().getProtectionDomain().getCodeSource().getLocation().toURI()).toFile())) {
                 Enumeration<JarEntry> entries = jar.entries();
                 while (entries.hasMoreElements()) {
                     JarEntry entry = entries.nextElement();
@@ -63,7 +64,7 @@ public final class ModelEngineBridge {
                     installed.add(relative);
                 }
             }
-        } catch (IOException exception) {
+        } catch (IOException | URISyntaxException exception) {
             plugin.getLogger().severe("Could not install bundled ModelEngine blueprints: " + exception.getMessage());
             return;
         }
