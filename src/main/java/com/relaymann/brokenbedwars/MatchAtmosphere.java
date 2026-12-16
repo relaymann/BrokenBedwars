@@ -106,11 +106,9 @@ public final class MatchAtmosphere {
                            BooleanSupplier targetStillInMatch) {
         if (!target.isOnline() || personalFogTasks.containsKey(target.getUniqueId())) return;
         int density = switch (phase) {
-            case NORMAL -> 0;
-            case UNUSUAL -> 2;
-            case DISTURBED -> 3;
-            case CORRUPTED -> 5;
-            case BROKEN -> 7;
+            case NORMAL, UNUSUAL, DISTURBED -> 0;
+            case CORRUPTED -> 1;
+            case BROKEN -> 2;
         };
         if (density == 0) return;
         long interval = Math.max(3L, plugin.getConfig().getLong("fog.personal-interval-ticks", 5L));
