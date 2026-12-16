@@ -8,10 +8,6 @@ import org.bukkit.scheduler.BukkitTask;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
-/**
- * The Broken phase's single central announcement. It intentionally uses
- * Minecraft's cave ambience rather than a custom scream or fabricated sound.
- */
 public final class BrokenPhaseEvent {
     private final BrokenBedWarsPlugin plugin;
 
