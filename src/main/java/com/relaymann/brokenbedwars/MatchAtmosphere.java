@@ -31,7 +31,7 @@ public final class MatchAtmosphere {
     public void start(String arena, MatchProfile profile, List<Player> participants,
                       BooleanSupplier matchStillActive) {
         stop(arena);
-        if (profile.phase() == AnomalyPhase.NORMAL || participants.isEmpty()) return;
+        if (profile.phase() == AnomalyPhase.NORMAL) return;
         long interval = Math.max(40L, plugin.getConfig().getLong("lighting.extinguish-check-interval-ticks", 100L));
         BukkitTask torchTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (!matchStillActive.getAsBoolean()) {
