@@ -123,7 +123,6 @@ public final class BedWarsLifecycleBridge {
                                             plugin.getStorage().getPlayerDiscoveryCount(playerId));
                                 });
                             }
-                            individual.keySet().retainAll(currentIds);
                         }
                     }
                 } else if (isConcluded(state) && "RUNNING".equals(previous)) {
@@ -201,8 +200,9 @@ public final class BedWarsLifecycleBridge {
     public boolean isPlayerInBrokenMatch(java.util.UUID playerId) {
         for (Map.Entry<String, MatchProfile> entry : activeProfiles.entrySet()) {
             if (entry.getValue().phase() != AnomalyPhase.BROKEN) continue;
-            Map<java.util.UUID, PlayerMatchProfile> participants = playerProfiles.get(entry.getKey());
-            if (participants != null && participants.containsKey(playerId)) return true;
+            List<Player> participants = activeParticipants.get(entry.getKey());
+            if (participants != null && participants.stream()
+                    .anyMatch(player -> player.getUniqueId().equals(playerId))) return true;
         }
         return false;
     }
