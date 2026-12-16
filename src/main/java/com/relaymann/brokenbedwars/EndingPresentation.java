@@ -17,7 +17,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class EndingPresentation {
-    private static final String BROKEN_END_MODEL = "brokenbedwars:the_broken_end";
+    private static final String BROKEN_END_MODEL = "the_broken_end";
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, PendingEnding> pending = new ConcurrentHashMap<>();
     private final List<BukkitTask> activeTasks = new ArrayList<>();
