@@ -11,6 +11,7 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
     private PostMatchDirector postMatchDirector;
     private EndingPresentation endingPresentation;
     private VoiceLineService voiceLineService;
+    private DiscoveryService discoveryService;
     private BedWarsLifecycleBridge lifecycleBridge;
     private long sessionStartedAt;
 
@@ -33,6 +34,7 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
         postMatchDirector = new PostMatchDirector(this);
         endingPresentation = new EndingPresentation(this);
         voiceLineService = new VoiceLineService(this);
+        discoveryService = new DiscoveryService(this);
         lifecycleBridge = new BedWarsLifecycleBridge(this);
         lifecycleBridge.start();
         if (!isEnabled()) return;
@@ -75,6 +77,10 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
 
     public VoiceLineService getVoiceLineService() {
         return voiceLineService;
+    }
+
+    public DiscoveryService getDiscoveryService() {
+        return discoveryService;
     }
 
     public BedWarsLifecycleBridge getLifecycleBridge() {
