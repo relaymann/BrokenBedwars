@@ -4,10 +4,6 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-/**
- * Immutable hidden profile assigned to one match. Match adapters should keep
- * this instance for the lifetime of the arena round and never expose its phase.
- */
 public record MatchProfile(
         UUID profileId,
         String matchId,
