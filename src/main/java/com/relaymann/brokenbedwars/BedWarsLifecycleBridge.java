@@ -11,10 +11,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 
-/**
- * Bridges Screaming BedWars through its public API without linking against
- * implementation classes that may change between plugin releases.
- */
 public final class BedWarsLifecycleBridge {
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, String> previousStates = new HashMap<>();
