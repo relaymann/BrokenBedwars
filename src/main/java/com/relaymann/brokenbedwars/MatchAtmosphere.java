@@ -41,7 +41,6 @@ public final class MatchAtmosphere {
     }
 
     private void tryExtinguishNearbyTorch(Player player, AnomalyPhase phase) {
-        int attempts = Math.max(4, plugin.getConfig().getInt("lighting.torch-search-attempts", 18));
         double chance = switch (phase) {
             case NORMAL -> 0.0;
             case UNUSUAL -> plugin.getConfig().getDouble("lighting.extinguish-chance.unusual", 0.025);
@@ -49,24 +48,26 @@ public final class MatchAtmosphere {
             case CORRUPTED -> plugin.getConfig().getDouble("lighting.extinguish-chance.corrupted", 0.085);
             case BROKEN -> plugin.getConfig().getDouble("lighting.extinguish-chance.broken", 0.12);
         };
-        if (chance <= 0) return;
+        if (chance <= 0 || ThreadLocalRandom.current().nextDouble() >= chance) return;
 
-        ThreadLocalRandom random = ThreadLocalRandom.current();
         Location origin = player.getLocation();
-        for (int i = 0; i < attempts; i++) {
-            int x = random.nextInt(-12, 13);
-            int y = random.nextInt(-4, 7);
-            int z = random.nextInt(-12, 13);
-            Block block = origin.getWorld().getBlockAt(
-                    origin.getBlockX() + x, origin.getBlockY() + y, origin.getBlockZ() + z);
-            if (!isTorch(block.getType()) || random.nextDouble() >= chance) continue;
-
-            Location effect = block.getLocation().add(0.5, 0.5, 0.5);
-            block.setType(Material.AIR, false);
-            player.playSound(effect, Sound.BLOCK_FIRE_EXTINGUISH, 0.55f, 0.75f);
-            player.spawnParticle(Particle.SMOKE, effect, 7, 0.12, 0.18, 0.12, 0.005);
-            return;
+        List<Block> candidates = new ArrayList<>();
+        for (int x = -10; x <= 10; x++) {
+            for (int y = -4; y <= 6; y++) {
+                for (int z = -10; z <= 10; z++) {
+                    Block block = origin.getWorld().getBlockAt(
+                            origin.getBlockX() + x, origin.getBlockY() + y, origin.getBlockZ() + z);
+                    if (isTorch(block.getType())) candidates.add(block);
+                }
+            }
         }
+        if (candidates.isEmpty()) return;
+
+        Block block = candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
+        Location effect = block.getLocation().add(0.5, 0.5, 0.5);
+        block.setType(Material.AIR, false);
+        player.playSound(effect, Sound.BLOCK_FIRE_EXTINGUISH, 0.55f, 0.75f);
+        player.spawnParticle(Particle.SMOKE, effect, 7, 0.12, 0.18, 0.12, 0.005);
     }
 
     private static boolean isTorch(Material material) {
