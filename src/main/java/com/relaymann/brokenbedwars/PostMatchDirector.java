@@ -2,11 +2,6 @@ package com.relaymann.brokenbedwars;
 
 import java.util.concurrent.ThreadLocalRandom;
 
-/**
- * Separates the post-match anomaly roll from match-start phase selection.
- * The actual player presentation is intentionally delegated to the audience
- * and presentation layers so it cannot interfere with BedWars result handling.
- */
 public final class PostMatchDirector {
     private final BrokenBedWarsPlugin plugin;
 
