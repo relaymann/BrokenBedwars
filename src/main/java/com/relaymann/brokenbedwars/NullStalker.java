@@ -127,7 +127,7 @@ public final class NullStalker {
                 apparition.gazeTicks += 2;
                 if (apparition.gazeTicks >= 60) {
                     target.playSound(target.getLocation(), "minecraft:ambient.cave", 1.0f, 0.65f);
-                    atmosphere.triggerFog(arena, participants, phase);
+                    atmosphere.triggerFog(arena, target, phase);
                     removeApparition(arena, apparition);
                 }
             } else {
