@@ -64,7 +64,9 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
         double minutes = (System.currentTimeMillis() - sessionStartedAt) / 60_000.0;
         double increase = getConfig().getDouble("uptime.increase-per-minute", 0.0005);
         double maximum = getConfig().getDouble("uptime.maximum-multiplier", 1.5);
-        return Math.min(maximum, 1.0 + minutes * increase);
+        if (!Double.isFinite(increase) || increase < 0.0) increase = 0.0005;
+        if (!Double.isFinite(maximum) || maximum < 1.0) maximum = 1.5;
+        return Math.max(1.0, Math.min(maximum, 1.0 + minutes * increase));
     }
 
     public HistoryStore getStorage() {
