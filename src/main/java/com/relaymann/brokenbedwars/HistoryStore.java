@@ -13,20 +13,23 @@ import java.util.UUID;
 public final class HistoryStore implements AutoCloseable {
     private final SQLiteDataSource dataSource;
 
-    public HistoryStore(File file) throws SQLException {
+    public HistoryStore(File file, double startingInstability) throws SQLException {
         SQLiteDataSource source = new SQLiteDataSource();
         source.setUrl("jdbc:sqlite:" + file.getAbsolutePath());
         this.dataSource = source;
-        initialize();
+        initialize(startingInstability);
     }
 
-    private void initialize() throws SQLException {
+    private void initialize(double startingInstability) throws SQLException {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS server_state (key TEXT PRIMARY KEY, value REAL NOT NULL)");
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS player_history (uuid TEXT PRIMARY KEY, discoveries TEXT NOT NULL DEFAULT '', encounters INTEGER NOT NULL DEFAULT 0)");
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS player_discoveries (uuid TEXT NOT NULL, discovery_key TEXT NOT NULL, discovered_at INTEGER NOT NULL, PRIMARY KEY(uuid, discovery_key))");
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS server_discoveries (discovery_key TEXT PRIMARY KEY, discovered_at INTEGER NOT NULL)");
-            statement.executeUpdate("INSERT OR IGNORE INTO server_state(key, value) VALUES ('world_instability', 0.0)");
+            try (PreparedStatement insert = connection.prepareStatement("INSERT OR IGNORE INTO server_state(key, value) VALUES ('world_instability', ?)")) {
+                insert.setDouble(1, Math.max(0.0, Math.min(100.0, startingInstability)));
+                insert.executeUpdate();
+            }
         }
     }
 
