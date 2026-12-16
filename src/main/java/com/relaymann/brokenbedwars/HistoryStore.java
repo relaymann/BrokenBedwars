@@ -44,6 +44,7 @@ public final class HistoryStore implements AutoCloseable {
     }
 
     public synchronized void addWorldInstability(double amount) {
+        if (!Double.isFinite(amount)) return;
         try (Connection connection = dataSource.getConnection();
              PreparedStatement update = connection.prepareStatement("UPDATE server_state SET value = MAX(0, MIN(100, value + ?)) WHERE key = 'world_instability'")) {
             update.setDouble(1, amount);
@@ -54,6 +55,8 @@ public final class HistoryStore implements AutoCloseable {
     }
 
     public synchronized void setWorldInstability(double value) {
+        if (!Double.isFinite(value)) throw new IllegalArgumentException("World instability must be finite");
+        value = Math.max(0.0, Math.min(100.0, value));
         try (Connection connection = dataSource.getConnection();
              PreparedStatement update = connection.prepareStatement("UPDATE server_state SET value = ? WHERE key = 'world_instability'")) {
             update.setDouble(1, value);
