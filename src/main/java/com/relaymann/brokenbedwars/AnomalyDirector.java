@@ -1,0 +1,39 @@
+package com.relaymann.brokenbedwars;
+
+import java.util.EnumMap;
+import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
+
+public final class AnomalyDirector {
+    private final BrokenBedWarsPlugin plugin;
+
+    public AnomalyDirector(BrokenBedWarsPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    public AnomalyPhase selectPhase() {
+        Map<AnomalyPhase, Double> weights = new EnumMap<>(AnomalyPhase.class);
+        double uptime = plugin.getUptimeMultiplier();
+        double instability = plugin.getStorage().getWorldInstability();
+        double historyFactor = Math.max(0.25, 1.0 + instability);
+        double total = 0.0;
+
+        for (AnomalyPhase phase : AnomalyPhase.values()) {
+            double base = plugin.getConfig().getDouble("phases." + phase.name().toLowerCase(), 0.0);
+            double adjusted = phase == AnomalyPhase.NORMAL ? base
+                    : base * uptime * historyFactor;
+            if (adjusted > 0.0) {
+                weights.put(phase, adjusted);
+                total += adjusted;
+            }
+        }
+
+        if (total <= 0.0) return AnomalyPhase.NORMAL;
+        double selected = ThreadLocalRandom.current().nextDouble(total);
+        for (Map.Entry<AnomalyPhase, Double> entry : weights.entrySet()) {
+            selected -= entry.getValue();
+            if (selected <= 0.0) return entry.getKey();
+        }
+        return AnomalyPhase.NORMAL;
+    }
+}
