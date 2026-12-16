@@ -9,10 +9,12 @@ version = '0.1.0-SNAPSHOT'
 repositories {
     mavenCentral()
     maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+    maven { url = 'https://mvn.lumine.io/repository/maven-public/' }
 }
 
 dependencies {
     compileOnly 'io.papermc.paper:paper-api:26.2.build.+'
+    compileOnly 'com.ticxo.modelengine:ModelEngine:R4.1.0'
     implementation 'org.xerial:sqlite-jdbc:3.51.1.0'
 }
 
