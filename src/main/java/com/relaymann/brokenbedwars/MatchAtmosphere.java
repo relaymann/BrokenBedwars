@@ -71,19 +71,22 @@ public final class MatchAtmosphere {
         if (chance <= 0 || ThreadLocalRandom.current().nextDouble() >= chance) return;
 
         Location origin = player.getLocation();
-        List<Block> candidates = new ArrayList<>();
+        Block selected = null;
+        int torchCount = 0;
         for (int x = -10; x <= 10; x++) {
             for (int y = -4; y <= 6; y++) {
                 for (int z = -10; z <= 10; z++) {
-                    Block block = origin.getWorld().getBlockAt(
+                    Block candidate = origin.getWorld().getBlockAt(
                             origin.getBlockX() + x, origin.getBlockY() + y, origin.getBlockZ() + z);
-                    if (isTorch(block.getType())) candidates.add(block);
+                    if (!isTorch(candidate.getType())) continue;
+                    torchCount++;
+                    if (ThreadLocalRandom.current().nextInt(torchCount) == 0) selected = candidate;
                 }
             }
         }
-        if (candidates.isEmpty()) return;
+        if (selected == null) return;
 
-        Block block = candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
+        Block block = selected;
         Location effect = block.getLocation().add(0.5, 0.5, 0.5);
         block.setType(Material.AIR, false);
         player.playSound(effect, Sound.BLOCK_FIRE_EXTINGUISH, 0.55f, 0.75f);
