@@ -1,0 +1,16 @@
+name: BrokenBedWars
+version: '${version}'
+main: com.relaymann.brokenbedwars.BrokenBedWarsPlugin
+api-version: '26.2'
+author: relaymann
+description: A subtle, persistent horror layer for BedWars.
+load: POSTWORLD
+depend: [BedWars, packetevents]
+softdepend: [Geyser-Spigot, floodgate]
+commands:
+  brokenbedwars:
+    description: Broken BedWars administration
+    permission: brokenbedwars.admin
+permissions:
+  brokenbedwars.admin:
+    default: op
