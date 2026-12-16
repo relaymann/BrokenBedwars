@@ -1,0 +1,51 @@
+package com.relaymann.brokenbedwars;
+
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.io.File;
+import java.sql.SQLException;
+
+public final class BrokenBedWarsPlugin extends JavaPlugin {
+    private HistoryStore storage;
+    private AnomalyDirector anomalyDirector;
+    private long sessionStartedAt;
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        sessionStartedAt = System.currentTimeMillis();
+        try {
+            File database = new File(getDataFolder(), "history.db");
+            if (!getDataFolder().exists() && !getDataFolder().mkdirs()) {
+                throw new IllegalStateException("Could not create plugin data directory");
+            }
+            storage = new HistoryStore(database);
+        } catch (SQLException exception) {
+            getLogger().severe("Could not initialize the bundled SQLite database: " + exception.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        anomalyDirector = new AnomalyDirector(this);
+        getLogger().info("Broken BedWars enabled. Persistent history is ready.");
+    }
+
+    @Override
+    public void onDisable() {
+        if (storage != null) storage.close();
+    }
+
+    public double getUptimeMultiplier() {
+        double minutes = (System.currentTimeMillis() - sessionStartedAt) / 60_000.0;
+        double increase = getConfig().getDouble("uptime.increase-per-minute", 0.0005);
+        double maximum = getConfig().getDouble("uptime.maximum-multiplier", 1.5);
+        return Math.min(maximum, 1.0 + minutes * increase);
+    }
+
+    public HistoryStore getStorage() {
+        return storage;
+    }
+
+    public AnomalyDirector getAnomalyDirector() {
+        return anomalyDirector;
+    }
+}
