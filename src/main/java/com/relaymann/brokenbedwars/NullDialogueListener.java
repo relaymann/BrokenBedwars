@@ -46,7 +46,7 @@ public final class NullDialogueListener implements Listener {
     }
 
     private static String responseFor(String message) {
-        if (containsWord(message, "hello") || containsPhrase(message, "hi null")) {
+        if (containsWord(message, "hello") || (containsWord(message, "hi") && containsWord(message, "null"))) {
             return "[REDACTED]";
         }
         if (containsAnyWord(message, "okay", "ok", "health", "healthy", "hurt", "injured",
