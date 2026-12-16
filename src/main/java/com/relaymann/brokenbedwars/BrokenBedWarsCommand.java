@@ -43,6 +43,10 @@ public final class BrokenBedWarsCommand implements CommandExecutor, TabCompleter
                     + String.format(java.util.Locale.ROOT, "%.4fx", plugin.getUptimeMultiplier()));
             sender.sendMessage(ChatColor.GRAY + "World instability: " + ChatColor.WHITE
                     + String.format(java.util.Locale.ROOT, "%.4f", plugin.getStorage().getWorldInstability()));
+            sender.sendMessage(ChatColor.GRAY + "Active matches: " + ChatColor.WHITE
+                    + plugin.getLifecycleBridge().getActiveMatchCount());
+            sender.sendMessage(ChatColor.GRAY + "Shared discoveries: " + ChatColor.WHITE
+                    + plugin.getStorage().getServerDiscoveryCount());
             sender.sendMessage(ChatColor.GRAY + "Next phase sample: " + ChatColor.WHITE
                     + plugin.getAnomalyDirector().selectPhase().name());
             return true;
