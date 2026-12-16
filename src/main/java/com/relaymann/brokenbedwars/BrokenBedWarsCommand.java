@@ -21,6 +21,22 @@ public final class BrokenBedWarsCommand implements CommandExecutor, TabCompleter
             sender.sendMessage(ChatColor.RED + "You do not have permission.");
             return true;
         }
+        if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
+            plugin.reloadConfig();
+            plugin.getVoiceLineService().reload();
+            sender.sendMessage(ChatColor.GREEN + "Broken BedWars configuration reloaded.");
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("soundtest")) {
+            if (!(sender instanceof org.bukkit.entity.Player player)) {
+                sender.sendMessage(ChatColor.RED + "This command can only be used by a player.");
+                return true;
+            }
+            boolean played = plugin.getVoiceLineService().play(player, args[1]);
+            sender.sendMessage(played ? ChatColor.GREEN + "Voice line played."
+                    : ChatColor.RED + "Unknown, unavailable, or cooling down: " + args[1]);
+            return true;
+        }
         if (args.length == 0 || args[0].equalsIgnoreCase("status")) {
             sender.sendMessage(ChatColor.DARK_GRAY + "Broken BedWars " + ChatColor.GRAY + "— runtime status");
             sender.sendMessage(ChatColor.GRAY + "Session multiplier: " + ChatColor.WHITE
@@ -45,14 +61,14 @@ public final class BrokenBedWarsCommand implements CommandExecutor, TabCompleter
             }
             return true;
         }
-        sender.sendMessage(ChatColor.YELLOW + "Usage: /brokenbedwars [status|instability <0-100>]");
+        sender.sendMessage(ChatColor.YELLOW + "Usage: /brokenbedwars [status|reload|soundtest <line>|instability <0-100>]");
         return true;
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!sender.hasPermission("brokenbedwars.admin")) return List.of();
-        if (args.length == 1) return List.of("status", "instability");
+        if (args.length == 1) return List.of("status", "reload", "soundtest", "instability");\n        if (args.length == 2 && args[0].equalsIgnoreCase("soundtest")) return List.of("npc.help", "npc.warning", "npc.recognition", "presence.whisper", "ending.distant");
         if (args.length == 2 && args[0].equalsIgnoreCase("instability")) return List.of("0", "0.1", "1", "5");
         return List.of();
     }
