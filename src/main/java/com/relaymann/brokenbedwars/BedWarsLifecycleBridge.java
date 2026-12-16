@@ -18,12 +18,14 @@ public final class BedWarsLifecycleBridge {
     private final Map<String, Map<java.util.UUID, PlayerMatchProfile>> playerProfiles = new HashMap<>();
     private final Map<String, BukkitTask> scheduledBrokenEvents = new HashMap<>();
     private final BrokenPhaseEvent brokenPhaseEvent;
+    private final NullStalker nullStalker;
     private BukkitTask task;
     private boolean warned;
 
     public BedWarsLifecycleBridge(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
         this.brokenPhaseEvent = new BrokenPhaseEvent(plugin);
+        this.nullStalker = new NullStalker(plugin);
     }
 
     public void start() {
@@ -78,6 +80,9 @@ public final class BedWarsLifecycleBridge {
                         plugin.getStorage().addWorldInstability(
                                 plugin.getConfig().getDouble("world-instability.anomaly-increase", 0.002));
                     }
+                    if (profile.phase() != AnomalyPhase.NORMAL) {
+                        nullStalker.start(id, profile, participants, () -> activeProfiles.get(id) == profile);
+                    }
                     if (profile.phase() == AnomalyPhase.BROKEN) {
                         scheduledBrokenEvents.put(id, brokenPhaseEvent.schedule(
                                 participants, profile, () -> activeProfiles.get(id) == profile));
@@ -86,6 +91,7 @@ public final class BedWarsLifecycleBridge {
                 } else if (isConcluded(state) && "RUNNING".equals(previous)) {
                     MatchProfile profile = activeProfiles.remove(id);
                     Map<java.util.UUID, PlayerMatchProfile> individual = playerProfiles.remove(id);
+                    nullStalker.stop(id);
                     BukkitTask brokenTask = scheduledBrokenEvents.remove(id);
                     if (brokenTask != null) brokenTask.cancel();
                     if (profile != null) {
@@ -148,6 +154,7 @@ public final class BedWarsLifecycleBridge {
 
     public void stop() {
         if (task != null) task.cancel();
+        nullStalker.stopAll();
         for (BukkitTask scheduled : scheduledBrokenEvents.values()) scheduled.cancel();
         scheduledBrokenEvents.clear();
         activeProfiles.clear();
