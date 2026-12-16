@@ -27,6 +27,6 @@ The shaded plugin jar is produced at `build/libs/BrokenBedwars-0.1.0-SNAPSHOT.ja
 - Plugin bootstrap and dependency declarations
 - Bundled SQLite persistence for server instability and player encounter history
 - Session-only uptime multiplier, reset on every server startup
-- Configurable anomaly phase weighting
+- Configurable anomaly phase weighting\n- Screaming BedWars 0.2.x public-API lifecycle bridge (compatible with the current 0.2.45 release)\n- Per-match hidden phase profiles and persistent anomaly encounter history\n- Delayed Broken-phase announcement with the actual vanilla cave ambience sound\n- Per-player voice-line registry with cooldowns and an admin playback test command\n- A post-match event director that independently rolls for The Ending
 
-The Screaming BedWars match lifecycle, individualized anomaly presentation, voice-line resource-pack support, and The Ending sequence are being developed next. Phase weights in `config.yml` are provisional and configurable.
+The Broken-phase announcement is implemented. Voice-line identifiers are registered in `sound-lines.yml`; actual recordings and a resource pack are supplied separately. The Ending currently has its rarity roll and a safe pending-event queue, but its visual sequence is not activated until the participant audience and arena handoff are finalized. Phase weights in `config.yml` are provisional and configurable.
