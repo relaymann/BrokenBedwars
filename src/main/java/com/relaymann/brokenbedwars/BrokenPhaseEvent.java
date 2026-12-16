@@ -17,9 +17,12 @@ public final class BrokenPhaseEvent {
 
     public BukkitTask schedule(List<Player> participants, MatchProfile profile,
                                java.util.function.BooleanSupplier matchStillActive) {
-        int minimum = Math.max(0, plugin.getConfig().getInt("broken.announcement-delay-min-seconds", 45));
-        int maximum = Math.max(minimum, plugin.getConfig().getInt("broken.announcement-delay-max-seconds", 150));
-        int delaySeconds = ThreadLocalRandom.current().nextInt(minimum, maximum + 1);
+        int minimum = Math.max(0, Math.min(86_400,
+                plugin.getConfig().getInt("broken.announcement-delay-min-seconds", 45)));
+        int maximum = Math.max(minimum, Math.min(86_400,
+                plugin.getConfig().getInt("broken.announcement-delay-max-seconds", 150)));
+        int delaySeconds = minimum == maximum
+                ? minimum : ThreadLocalRandom.current().nextInt(minimum, maximum + 1);
         return Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!matchStillActive.getAsBoolean()) return;
             for (Player player : participants) {
