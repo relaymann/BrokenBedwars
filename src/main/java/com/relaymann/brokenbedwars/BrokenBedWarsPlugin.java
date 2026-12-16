@@ -10,6 +10,7 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
     private AnomalyDirector anomalyDirector;
     private PostMatchDirector postMatchDirector;
     private EndingPresentation endingPresentation;
+    private VoiceLineService voiceLineService;
     private BedWarsLifecycleBridge lifecycleBridge;
     private long sessionStartedAt;
 
@@ -31,6 +32,7 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
         anomalyDirector = new AnomalyDirector(this);
         postMatchDirector = new PostMatchDirector(this);
         endingPresentation = new EndingPresentation(this);
+        voiceLineService = new VoiceLineService(this);
         lifecycleBridge = new BedWarsLifecycleBridge(this);
         lifecycleBridge.start();
         if (!isEnabled()) return;
@@ -69,6 +71,10 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
 
     public EndingPresentation getEndingPresentation() {
         return endingPresentation;
+    }
+
+    public VoiceLineService getVoiceLineService() {
+        return voiceLineService;
     }
 
     public BedWarsLifecycleBridge getLifecycleBridge() {
