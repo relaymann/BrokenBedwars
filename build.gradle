@@ -20,6 +20,13 @@ java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
 }
 
+processResources {
+    filteringCharset = 'UTF-8'
+    filesMatching('plugin.yml') {
+        expand(version: project.version)
+    }
+}
+
 shadowJar {
     archiveClassifier = ''
     relocate 'org.sqlite', 'com.relaymann.brokenbedwars.lib.sqlite'
