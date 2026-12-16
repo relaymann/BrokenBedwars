@@ -49,19 +49,9 @@ public final class NullDialogueListener implements Listener {
         if (containsWord(message, "hello") || containsPhrase(message, "hi null")) {
             return "[REDACTED]";
         }
-        if (containsPhrase(message, "are you okay") || containsPhrase(message, "are you ok")
-                || containsPhrase(message, "how is your health")
-                || containsPhrase(message, "are you healthy")
-                || containsPhrase(message, "are you hurt")
-                || containsPhrase(message, "are you injured")
-                || containsPhrase(message, "are you sick")
-                || containsPhrase(message, "are you safe")
-                || containsPhrase(message, "are you sane")
-                || containsPhrase(message, "is your mind")
-                || containsPhrase(message, "your mental state")
-                || containsPhrase(message, "your health")
-                || containsPhrase(message, "your mind")
-                || containsPhrase(message, "how do you feel")) {
+        if (containsAnyWord(message, "okay", "ok", "health", "healthy", "hurt", "injured",
+                "sick", "safe", "sane", "mental", "mind", "feel", "alive", "sanity",
+                "insane", "crazy", "remember", "memory", "pain")) {
             return "No.";
         }
         if (containsWord(message, "null")) {
@@ -76,7 +66,10 @@ public final class NullDialogueListener implements Listener {
                 + "(?![\\\\p{L}\\\\p{N}_])").matcher(message).find();
     }
 
-    private static boolean containsPhrase(String message, String phrase) {
-        return message.contains(phrase);
+    private static boolean containsAnyWord(String message, String... words) {
+        for (String word : words) {
+            if (containsWord(message, word)) return true;
+        }
+        return false;
     }
 }
