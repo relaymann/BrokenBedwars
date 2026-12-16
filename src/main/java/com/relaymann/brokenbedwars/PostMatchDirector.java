@@ -13,8 +13,8 @@ public final class PostMatchDirector {
         if (!plugin.getConfig().getBoolean("ending.enabled", true)) return false;
 
         double maximumWeight = 0.0;
-        double[] weights = new double[5];
         AnomalyPhase[] phases = AnomalyPhase.values();
+        double[] weights = new double[phases.length];
         for (int i = 0; i < phases.length; i++) {
             double weight = plugin.getConfig().getDouble("phases." + phases[i].name().toLowerCase(), 0.0);
             if (!Double.isFinite(weight) || weight <= 0.0) continue;
