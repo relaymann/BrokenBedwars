@@ -9,10 +9,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Data-driven playback for user-provided voice recordings. Sound identifiers
- * are declared in sound-lines.yml and resolved by the player's resource pack.
- */
 public final class VoiceLineService {
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, Long> lastPlayed = new HashMap<>();
