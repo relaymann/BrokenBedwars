@@ -24,9 +24,10 @@ public final class AnomalyDirector {
 
         for (AnomalyPhase phase : AnomalyPhase.values()) {
             double base = plugin.getConfig().getDouble("phases." + phase.name().toLowerCase(), 0.0);
+            if (!Double.isFinite(base) || base <= 0.0) continue;
             double adjusted = phase == AnomalyPhase.NORMAL ? base
                     : base * uptime * historyFactor;
-            if (adjusted > 0.0) {
+            if (Double.isFinite(adjusted) && adjusted > 0.0) {
                 weights.put(phase, adjusted);
                 total += adjusted;
             }
