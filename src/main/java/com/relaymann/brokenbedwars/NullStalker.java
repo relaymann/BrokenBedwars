@@ -28,7 +28,7 @@ public final class NullStalker {
 
     public void start(String arena, MatchProfile profile, List<Player> participants,
                       java.util.function.BooleanSupplier matchStillActive) {
-        if (profile.phase() == AnomalyPhase.NORMAL || participants.isEmpty()) return;
+        if (profile.phase() == AnomalyPhase.NORMAL) return;
         stop(arena);
         atmosphere.start(arena, profile, participants, matchStillActive);
         long interval = Math.max(200L, plugin.getConfig().getLong("null.stalk-interval-ticks", 600L));
