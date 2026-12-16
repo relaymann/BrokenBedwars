@@ -45,7 +45,7 @@ public final class NullStalker {
                     .toList();
             if (online.isEmpty()) return;
             Player target = online.get(ThreadLocalRandom.current().nextInt(online.size()));
-            showDistantFigure(arena, target, profile.phase());
+            showDistantFigure(arena, target, profile.phase(), participants, matchStillActive);
         }, initialDelay, cadence);
         matchTasks.put(arena, task);
     }
@@ -56,7 +56,9 @@ public final class NullStalker {
                 apparition.targetId.equals(playerId) && apparition.figure.isValid());
     }
 
-    private void showDistantFigure(String arena, Player target, AnomalyPhase phase) {
+    private void showDistantFigure(String arena, Player target, AnomalyPhase phase,
+                                  List<Player> participants,
+                                  java.util.function.BooleanSupplier matchStillActive) {
         if (!target.isOnline()) return;
 
         Vector forward = target.getEyeLocation().getDirection().setY(0).normalize();
