@@ -88,11 +88,13 @@ public final class BedWarsLifecycleBridge {
                     plugin.getLogger().fine("Assigned a hidden anomaly profile to arena " + id + ".");
                 } else if (isConcluded(state) && "RUNNING".equals(previous)) {
                     MatchProfile profile = activeProfiles.remove(id);
-                    playerProfiles.remove(id);
+                    Map<java.util.UUID, PlayerMatchProfile> individual = playerProfiles.remove(id);
                     BukkitTask brokenTask = scheduledBrokenEvents.remove(id);
                     if (brokenTask != null) brokenTask.cancel();
                     if (profile != null) {
-                        plugin.getPostMatchDirector().onMatchConcluded(game, profile);
+                        List<java.util.UUID> participants = individual == null
+                                ? List.of() : List.copyOf(individual.keySet());
+                        plugin.getPostMatchDirector().onMatchConcluded(profile, participants);
                     }
                 } else if (isIdle(state)) {
                     activeProfiles.remove(id);
