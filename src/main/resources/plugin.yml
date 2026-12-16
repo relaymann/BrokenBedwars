@@ -8,6 +8,9 @@ load: POSTWORLD
 depend: [BedWars, packetevents, ModelEngine]
 softdepend: [Geyser-Spigot, floodgate]
 commands:
+  phase:
+    description: Show the current or upcoming anomaly phase for each arena
+    permission: ''
   brokenbedwars:
     description: Broken BedWars administration
     permission: brokenbedwars.admin
