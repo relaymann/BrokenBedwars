@@ -119,7 +119,10 @@ public final class NullStalker {
         apparition.vanishTask = Bukkit.getScheduler().runTaskLater(plugin,
                 () -> removeApparition(arena, apparition), lifetime);
         apparition.gazeTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            if (!figure.isValid() || !target.isOnline() || !target.getWorld().equals(figure.getWorld())) {
+            boolean stillParticipant = participants.stream()
+                    .anyMatch(participant -> participant.getUniqueId().equals(target.getUniqueId()));
+            if (!matchStillActive.getAsBoolean() || !stillParticipant || !figure.isValid()
+                    || !target.isOnline() || !target.getWorld().equals(figure.getWorld())) {
                 removeApparition(arena, apparition);
                 return;
             }
@@ -127,7 +130,9 @@ public final class NullStalker {
                 apparition.gazeTicks += 2;
                 if (apparition.gazeTicks >= 60) {
                     target.playSound(target.getLocation(), "minecraft:ambient.cave", 1.0f, 0.65f);
-                    atmosphere.triggerFog(arena, target, phase);
+                    atmosphere.triggerFog(arena, target, phase, () -> matchStillActive.getAsBoolean()
+                            && participants.stream().anyMatch(participant ->
+                            participant.getUniqueId().equals(target.getUniqueId())));
                     removeApparition(arena, apparition);
                 }
             } else {
