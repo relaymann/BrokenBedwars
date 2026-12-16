@@ -15,7 +15,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
 public final class NullStalker {
-    private static final String MODEL_ID = "brokenbedwars:null";
+    private static final String MODEL_ID = "null";
     private final BrokenBedWarsPlugin plugin;
     private final MatchAtmosphere atmosphere;
     private final Map<String, BukkitTask> matchTasks = new HashMap<>();
