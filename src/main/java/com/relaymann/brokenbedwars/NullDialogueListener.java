@@ -7,6 +7,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 
 import java.util.HashMap;
 import java.util.Locale;
@@ -54,6 +55,13 @@ public final class NullDialogueListener implements Listener {
 
         lastReplyAt.put(player.getUniqueId(), now);
         player.sendMessage(response);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        lastReplyAt.remove(playerId);
+        plugin.getVoiceLineService().forget(playerId);
     }
 
     private static String responseFor(String message) {
