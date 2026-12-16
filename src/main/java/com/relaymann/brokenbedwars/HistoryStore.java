@@ -24,6 +24,8 @@ public final class HistoryStore implements AutoCloseable {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS server_state (key TEXT PRIMARY KEY, value REAL NOT NULL)");
             statement.executeUpdate("CREATE TABLE IF NOT EXISTS player_history (uuid TEXT PRIMARY KEY, discoveries TEXT NOT NULL DEFAULT '', encounters INTEGER NOT NULL DEFAULT 0)");
+            statement.executeUpdate("CREATE TABLE IF NOT EXISTS player_discoveries (uuid TEXT NOT NULL, discovery_key TEXT NOT NULL, discovered_at INTEGER NOT NULL, PRIMARY KEY(uuid, discovery_key))");
+            statement.executeUpdate("CREATE TABLE IF NOT EXISTS server_discoveries (discovery_key TEXT PRIMARY KEY, discovered_at INTEGER NOT NULL)");
             statement.executeUpdate("INSERT OR IGNORE INTO server_state(key, value) VALUES ('world_instability', 0.0)");
         }
     }
@@ -65,6 +67,67 @@ public final class HistoryStore implements AutoCloseable {
             statement.executeUpdate();
         } catch (SQLException exception) {
             throw new IllegalStateException("Unable to record player encounter", exception);
+        }
+    }
+
+    public synchronized boolean recordPlayerDiscovery(UUID playerId, String discoveryKey) {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "INSERT OR IGNORE INTO player_discoveries(uuid, discovery_key, discovered_at) VALUES (?, ?, ?)")) {
+            statement.setString(1, playerId.toString());
+            statement.setString(2, discoveryKey);
+            statement.setLong(3, System.currentTimeMillis());
+            return statement.executeUpdate() > 0;
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Unable to record player discovery", exception);
+        }
+    }
+
+    public synchronized boolean recordServerDiscovery(String discoveryKey) {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "INSERT OR IGNORE INTO server_discoveries(discovery_key, discovered_at) VALUES (?, ?)")) {
+            statement.setString(1, discoveryKey);
+            statement.setLong(2, System.currentTimeMillis());
+            return statement.executeUpdate() > 0;
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Unable to record server discovery", exception);
+        }
+    }
+
+    public synchronized int getEncounterCount(UUID playerId) {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT encounters FROM player_history WHERE uuid = ?")) {
+            statement.setString(1, playerId.toString());
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? result.getInt(1) : 0;
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Unable to read player encounter history", exception);
+        }
+    }
+
+    public synchronized int getPlayerDiscoveryCount(UUID playerId) {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement(
+                     "SELECT COUNT(*) FROM player_discoveries WHERE uuid = ?")) {
+            statement.setString(1, playerId.toString());
+            try (ResultSet result = statement.executeQuery()) {
+                return result.next() ? result.getInt(1) : 0;
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Unable to read player discoveries", exception);
+        }
+    }
+
+    public synchronized int getServerDiscoveryCount() {
+        try (Connection connection = dataSource.getConnection();
+             PreparedStatement statement = connection.prepareStatement("SELECT COUNT(*) FROM server_discoveries");
+             ResultSet result = statement.executeQuery()) {
+            return result.next() ? result.getInt(1) : 0;
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Unable to read server discoveries", exception);
         }
     }
 
