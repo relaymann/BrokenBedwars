@@ -73,8 +73,8 @@ public final class EndingPresentation {
         apparition.setY(origin.getY() - 1.0);
         apparition.setDirection(origin.toVector().subtract(apparition.toVector()));
 
-        player.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 120, 0, false, false, false));
-        player.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 120, 0, false, false, false));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 180, 0, false, false, false));
+        player.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 180, 0, false, false, false));
         player.playSound(player.getLocation(), Sound.AMBIENT_CAVE, 0.7f, 0.55f);
 
         scheduleTracked(35L, () -> {
