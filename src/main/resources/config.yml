@@ -21,3 +21,8 @@ ending:
   weight: 1
   # This value is relative to the configured Broken weight, not a final probability.
   relative-rarity: 0.1
+
+broken:
+  # The message and vanilla cave ambience are delivered together once per Broken match.
+  announcement-delay-min-seconds: 45
+  announcement-delay-max-seconds: 150
