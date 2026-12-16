@@ -15,6 +15,7 @@ public final class BedWarsLifecycleBridge {
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, String> previousStates = new HashMap<>();
     private final Map<String, MatchProfile> activeProfiles = new HashMap<>();
+    private final Map<String, AnomalyPhase> upcomingPhases = new HashMap<>();
     private final Map<String, Map<java.util.UUID, PlayerMatchProfile>> playerProfiles = new HashMap<>();
     private final Map<String, BukkitTask> scheduledBrokenEvents = new HashMap<>();
     private final BrokenPhaseEvent brokenPhaseEvent;
@@ -62,7 +63,10 @@ public final class BedWarsLifecycleBridge {
                 String previous = previousStates.get(id);
 
                 if ("RUNNING".equals(state) && !"RUNNING".equals(previous)) {
-                    MatchProfile profile = plugin.getAnomalyDirector().createMatchProfile(id);
+                    AnomalyPhase nextPhase = upcomingPhases.remove(id);
+                    MatchProfile profile = nextPhase == null
+                            ? plugin.getAnomalyDirector().createMatchProfile(id)
+                            : MatchProfile.create(id, nextPhase);
                     activeProfiles.put(id, profile);
                     List<Player> participants = readConnectedPlayers(game, gameApi);
                     Map<java.util.UUID, PlayerMatchProfile> individual = new HashMap<>();
@@ -102,8 +106,12 @@ public final class BedWarsLifecycleBridge {
                 } else if (isIdle(state)) {
                     activeProfiles.remove(id);
                     playerProfiles.remove(id);
+                    if ("WAITING".equals(state)) {
+                        upcomingPhases.computeIfAbsent(id, ignored -> plugin.getAnomalyDirector().selectPhase());
+                    }
                 }
             }
+            upcomingPhases.keySet().retainAll(seen.keySet());
             previousStates.clear();
             previousStates.putAll(seen);
         } catch (ReflectiveOperationException | RuntimeException exception) {
@@ -149,6 +157,17 @@ public final class BedWarsLifecycleBridge {
         return false;
     }
 
+    public Map<String, AnomalyPhase> getPhaseOverview() {
+        Map<String, AnomalyPhase> result = new java.util.TreeMap<>();
+        for (Map.Entry<String, MatchProfile> entry : activeProfiles.entrySet()) {
+            result.put(entry.getKey(), entry.getValue().phase());
+        }
+        for (Map.Entry<String, AnomalyPhase> entry : upcomingPhases.entrySet()) {
+            result.putIfAbsent(entry.getKey(), entry.getValue());
+        }
+        return java.util.Collections.unmodifiableMap(result);
+    }
+
     public int getActiveMatchCount() {
         return activeProfiles.size();
     }
@@ -168,6 +187,7 @@ public final class BedWarsLifecycleBridge {
         for (BukkitTask scheduled : scheduledBrokenEvents.values()) scheduled.cancel();
         scheduledBrokenEvents.clear();
         activeProfiles.clear();
+        upcomingPhases.clear();
         playerProfiles.clear();
         previousStates.clear();
     }
