@@ -10,14 +10,18 @@ import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
 
 public final class MatchAtmosphere {
     private final BrokenBedWarsPlugin plugin;
-    private final java.util.Map<String, BukkitTask> torchTasks = new java.util.HashMap<>();
-    private final java.util.Map<String, BukkitTask> fogTasks = new java.util.HashMap<>();
+    private final Map<String, BukkitTask> torchTasks = new HashMap<>();
+    private final Map<String, BukkitTask> ambientFogTasks = new HashMap<>();
+    private final Map<UUID, BukkitTask> personalFogTasks = new HashMap<>();
 
     public MatchAtmosphere(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
@@ -28,7 +32,7 @@ public final class MatchAtmosphere {
         stop(arena);
         if (profile.phase() == AnomalyPhase.NORMAL || participants.isEmpty()) return;
         long interval = Math.max(40L, plugin.getConfig().getLong("lighting.extinguish-check-interval-ticks", 100L));
-        BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+        BukkitTask torchTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (!matchStillActive.getAsBoolean()) {
                 stop(arena);
                 return;
@@ -37,7 +41,22 @@ public final class MatchAtmosphere {
                 if (player.isOnline()) tryExtinguishNearbyTorch(player, profile.phase());
             }
         }, 80L, interval);
-        torchTasks.put(arena, task);
+        torchTasks.put(arena, torchTask);
+
+        if (profile.phase() == AnomalyPhase.CORRUPTED || profile.phase() == AnomalyPhase.BROKEN) {
+            int density = profile.phase() == AnomalyPhase.BROKEN ? 3 : 1;
+            long fogInterval = Math.max(8L, plugin.getConfig().getLong("fog.ambient-interval-ticks", 16L));
+            BukkitTask fogTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+                if (!matchStillActive.getAsBoolean()) {
+                    stop(arena);
+                    return;
+                }
+                for (Player player : participants) {
+                    if (player.isOnline()) spawnMist(player, density, 15.0);
+                }
+            }, 20L, fogInterval);
+            ambientFogTasks.put(arena, fogTask);
+        }
     }
 
     private void tryExtinguishNearbyTorch(Player player, AnomalyPhase phase) {
@@ -77,46 +96,55 @@ public final class MatchAtmosphere {
                 || material == Material.SOUL_WALL_TORCH;
     }
 
-    public void triggerFog(String arena, List<Player> participants, AnomalyPhase phase) {
-        if (fogTasks.containsKey(arena)) return;
+    public void triggerFog(String arena, Player target, AnomalyPhase phase) {
+        if (!target.isOnline() || personalFogTasks.containsKey(target.getUniqueId())) return;
         int density = switch (phase) {
             case NORMAL -> 0;
-            case UNUSUAL -> 5;
-            case DISTURBED -> 8;
-            case CORRUPTED -> 12;
-            case BROKEN -> 17;
+            case UNUSUAL -> 2;
+            case DISTURBED -> 3;
+            case CORRUPTED -> 5;
+            case BROKEN -> 7;
         };
         if (density == 0) return;
-        long interval = Math.max(2L, plugin.getConfig().getLong("fog.particle-interval-ticks", 4L));
+        long interval = Math.max(3L, plugin.getConfig().getLong("fog.personal-interval-ticks", 5L));
         BukkitTask task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            List<Player> online = participants.stream().filter(Player::isOnline).toList();
-            if (online.isEmpty()) return;
-            ThreadLocalRandom random = ThreadLocalRandom.current();
-            for (Player viewer : online) {
-                Location center = viewer.getLocation();
-                int count = density + random.nextInt(0, Math.max(1, density / 3));
-                for (int i = 0; i < count; i++) {
-                    double angle = random.nextDouble(0, Math.PI * 2);
-                    double radius = Math.sqrt(random.nextDouble()) * 22.0;
-                    double height = random.nextDouble(-2.0, 7.0);
-                    Location mist = center.clone().add(
-                            Math.cos(angle) * radius, height, Math.sin(angle) * radius);
-                    viewer.spawnParticle(Particle.WHITE_ASH, mist, 1, 0.18, 0.12, 0.18, 0.002);
-                }
+            if (!target.isOnline()) {
+                stopPersonalFog(target.getUniqueId());
+                return;
             }
+            spawnMist(target, density, phase == AnomalyPhase.BROKEN ? 11.0 : 8.0);
         }, 1L, interval);
-        fogTasks.put(arena, task);
+        personalFogTasks.put(target.getUniqueId(), task);
+    }
+
+    private static void spawnMist(Player viewer, int density, double radius) {
+        Location center = viewer.getLocation();
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        for (int i = 0; i < density; i++) {
+            double angle = random.nextDouble(0, Math.PI * 2);
+            double distance = Math.sqrt(random.nextDouble()) * radius;
+            double height = random.nextDouble(-1.5, 4.0);
+            Location mist = center.clone().add(
+                    Math.cos(angle) * distance, height, Math.sin(angle) * distance);
+            viewer.spawnParticle(Particle.CLOUD, mist, 1, 0.12, 0.08, 0.12, 0.001);
+        }
+    }
+
+    private void stopPersonalFog(UUID playerId) {
+        BukkitTask task = personalFogTasks.remove(playerId);
+        if (task != null) task.cancel();
     }
 
     public void stop(String arena) {
         BukkitTask torch = torchTasks.remove(arena);
         if (torch != null) torch.cancel();
-        BukkitTask fog = fogTasks.remove(arena);
-        if (fog != null) fog.cancel();
+        BukkitTask ambient = ambientFogTasks.remove(arena);
+        if (ambient != null) ambient.cancel();
     }
 
     public void stopAll() {
         for (String arena : new ArrayList<>(torchTasks.keySet())) stop(arena);
-        for (String arena : new ArrayList<>(fogTasks.keySet())) stop(arena);
+        for (String arena : new ArrayList<>(ambientFogTasks.keySet())) stop(arena);
+        for (UUID playerId : new ArrayList<>(personalFogTasks.keySet())) stopPersonalFog(playerId);
     }
 }
