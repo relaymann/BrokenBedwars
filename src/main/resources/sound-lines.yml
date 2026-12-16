@@ -1,0 +1,31 @@
+# Add your own sound IDs and resource-pack assets here.
+# The plugin does not ship placeholder recordings.
+default-cooldown-ms: 15000
+
+lines:
+  npc.help: brokenbedwars:voice/npc_help
+  npc.warning: brokenbedwars:voice/npc_warning
+  npc.recognition: brokenbedwars:voice/npc_recognition
+  presence.whisper: brokenbedwars:voice/presence_whisper
+  ending.distant: brokenbedwars:voice/ending_distant
+
+cooldowns:
+  npc.help: 45000
+  npc.warning: 60000
+  npc.recognition: 90000
+  presence.whisper: 120000
+  ending.distant: 30000
+
+volume:
+  npc.help: 0.65
+  npc.warning: 0.7
+  npc.recognition: 0.55
+  presence.whisper: 0.35
+  ending.distant: 0.4
+
+pitch:
+  npc.help: 1.0
+  npc.warning: 0.95
+  npc.recognition: 1.0
+  presence.whisper: 0.9
+  ending.distant: 0.85
