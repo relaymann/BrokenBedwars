@@ -4,10 +4,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.lang.reflect.Method;
 import java.util.HashMap;
-import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
 
@@ -50,8 +47,10 @@ public final class BedWarsLifecycleBridge {
 
             Map<String, String> seen = new HashMap<>();
             for (Object game : games) {
-                String id = String.valueOf(invoke(game, "getName"));
-                String state = String.valueOf(invoke(game, "getStatus"));
+                Class<?> gameApi = Class.forName(
+                        "org.screamingsandals.bedwars.api.game.Game", true, bedWars.getClass().getClassLoader());
+                String id = String.valueOf(gameApi.getMethod("getName").invoke(game));
+                String state = String.valueOf(gameApi.getMethod("getStatus").invoke(game));
                 seen.put(id, state);
                 String previous = previousStates.get(id);
 
@@ -79,11 +78,6 @@ public final class BedWarsLifecycleBridge {
             }
             if (task != null) task.cancel();
         }
-    }
-
-    private static Object invoke(Object target, String methodName) throws ReflectiveOperationException {
-        Method method = target.getClass().getMethod(methodName);
-        return method.invoke(target);
     }
 
     private static boolean isConcluded(String state) {
