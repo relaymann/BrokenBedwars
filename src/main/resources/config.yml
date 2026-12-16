@@ -28,3 +28,7 @@ broken:
 
 integration:
   poll-interval-ticks: 5
+
+null:
+  # Null never spawns in Normal. Encounters become closer in later phases.
+  stalk-interval-ticks: 600
