@@ -1,6 +1,10 @@
 package com.relaymann.brokenbedwars;
 
+import com.ticxo.modelengine.api.ModelEngineAPI;
+import com.ticxo.modelengine.api.model.ActiveModel;
+import com.ticxo.modelengine.api.model.ModeledEntity;
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Entity;
 import org.bukkit.plugin.Plugin;
 
 import java.io.IOException;
@@ -11,6 +15,8 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
@@ -40,7 +46,7 @@ public final class ModelEngineBridge {
                 while (entries.hasMoreElements()) {
                     JarEntry entry = entries.nextElement();
                     if (entry.isDirectory() || !entry.getName().startsWith(RESOURCE_PREFIX)
-                            || !entry.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".bbmodel")) {
+                            || !entry.getName().toLowerCase(Locale.ROOT).endsWith(".bbmodel")) {
                         continue;
                     }
 
@@ -75,5 +81,41 @@ public final class ModelEngineBridge {
                 plugin.getLogger().severe("Bundled models were copied, but ModelEngine did not accept 'meg reload models'.");
             }
         });
+    }
+
+    public boolean applyModel(Entity entity, String modelId) {
+        if (entity == null || !entity.isValid() || modelId == null || modelId.isBlank()) {
+            return false;
+        }
+        if (!Bukkit.isPrimaryThread()) {
+            throw new IllegalStateException("ModelEngine entity changes must run on the server thread");
+        }
+
+        ActiveModel activeModel = ModelEngineAPI.createActiveModel(modelId);
+        if (activeModel == null) {
+            plugin.getLogger().warning("ModelEngine blueprint '" + modelId + "' is not registered.");
+            return false;
+        }
+
+        ModeledEntity modeledEntity = ModelEngineAPI.getOrCreateModeledEntity(entity);
+        Optional<ActiveModel> previous = modeledEntity.addModel(activeModel, true);
+        return previous.isPresent() || modeledEntity.getModel(modelId).isPresent();
+    }
+
+    public boolean removeModel(Entity entity, String modelId) {
+        if (entity == null || modelId == null || modelId.isBlank()) {
+            return false;
+        }
+        if (!Bukkit.isPrimaryThread()) {
+            throw new IllegalStateException("ModelEngine entity changes must run on the server thread");
+        }
+
+        ModeledEntity modeledEntity = ModelEngineAPI.getModeledEntity(entity);
+        if (modeledEntity == null) {
+            return false;
+        }
+        Optional<ActiveModel> removed = modeledEntity.removeModel(modelId);
+        removed.ifPresent(ActiveModel::destroy);
+        return removed.isPresent();
     }
 }
