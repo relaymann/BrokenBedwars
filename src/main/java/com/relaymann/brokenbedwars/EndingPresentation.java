@@ -35,6 +35,10 @@ public final class EndingPresentation {
         } catch (ReflectiveOperationException exception) {
             plugin.getLogger().warning("Could not snapshot players for a selected post-match event.");
         }
+        queue(profile, participants);
+    }
+
+    public void queue(MatchProfile profile, List<UUID> participants) {
         pending.put(profile.matchId(), new PendingEnding(profile.matchId(), profile, List.copyOf(participants)));
         while (pending.size() > 64) {
             String oldest = pending.keySet().stream().findFirst().orElse(null);
