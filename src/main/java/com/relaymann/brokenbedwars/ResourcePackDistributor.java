@@ -624,7 +624,7 @@ public final class ResourcePackDistributor implements Listener {
     }
 
     private static boolean isMinecraftCoreShader(String relative) {
-        String normalized = relative.replace('\\\\', '/').toLowerCase(java.util.Locale.ROOT);
+        String normalized = relative.replace('\\', '/').toLowerCase(java.util.Locale.ROOT);
         return normalized.startsWith("assets/minecraft/shaders/core/");
     }
 
