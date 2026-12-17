@@ -23,38 +23,7 @@ java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
 }
 
-def bundledAudioParts = fileTree('src/main/resources/audio-assets') {
-    include '*.b64'
-}
-def bundledAudioArchive = layout.buildDirectory.file('generated/audio/audio-assets.zip')
-
-tasks.register('decodeBundledAudioArchive') {
-    group = 'build'
-    description = 'Reassembles the committed, split Base64 resource-pack archive.'
-    inputs.files(bundledAudioParts)
-    outputs.file(bundledAudioArchive)
-
-    doLast {
-        def parts = bundledAudioParts.files.sort { it.name }
-        if (parts.isEmpty()) {
-            throw new GradleException('Bundled audio archive parts are missing from src/main/resources/audio-assets.')
-        }
-
-        def encoded = parts.collect { it.getText('UTF-8').trim() }.join('')
-        if (!(encoded ==~ /[A-Za-z0-9+\\/=]+/)) {
-            throw new GradleException('Bundled audio archive contains invalid Base64 data.')
-        }
-
-        def output = bundledAudioArchive.get().asFile
-        output.parentFile.mkdirs()
-        output.bytes = java.util.Base64.decoder.decode(encoded)
-        new java.util.zip.ZipFile(output).withCloseable { zip ->
-            if (zip.size() < 9) {
-                throw new GradleException('Bundled audio archive is incomplete.')
-            }
-        }
-    }
-}
+def bundledAudioArchive = layout.projectDirectory.file('src/main/resources/audio-assets.zip')
 
 processResources {
     filteringCharset = 'UTF-8'
@@ -62,9 +31,12 @@ processResources {
         expand(version: project.version)
     }
 
-    dependsOn tasks.named('decodeBundledAudioArchive')
-    from({ zipTree(bundledAudioArchive.get().asFile) }) {
-        into 'resource-pack'
+    // Extract the committed source archive into the plugin's resource-pack directory.
+    if (bundledAudioArchive.asFile.exists()) {
+        from(zipTree(bundledAudioArchive)) {
+            into 'resource-pack'
+        }
+        exclude 'audio-assets.zip'
     }
 }
 
