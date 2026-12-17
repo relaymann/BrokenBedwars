@@ -638,7 +638,12 @@ public final class ResourcePackDistributor implements Listener {
         if (pack == null || !pack.id.equals(event.getID())) return;
         UUID playerId = event.getPlayer().getUniqueId();
         switch (event.getStatus()) {
-            case SUCCESSFULLY_LOADED -> retryCounts.remove(playerId);
+            case SUCCESSFULLY_LOADED -> {
+                retryCounts.remove(playerId);
+                if (plugin.getLifecycleBridge() != null) {
+                    plugin.getLifecycleBridge().onResourcePackLoaded(event.getPlayer());
+                }
+            }
             case FAILED_DOWNLOAD, INVALID_URL -> {
                 int retries = retryCounts.merge(playerId, 1, Integer::sum);
                 int maximum = Math.max(0, plugin.getConfig().getInt("resource-packs.maximum-retries", 2));
