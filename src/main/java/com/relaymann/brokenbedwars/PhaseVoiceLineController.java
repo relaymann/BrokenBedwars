@@ -35,7 +35,9 @@ public final class PhaseVoiceLineController {
     private static List<String> linesFor(AnomalyPhase phase) {
         return switch (phase) {
             case CORRUPTED -> List.of("phases.corrupted.help_me");
-            case BROKEN -> List.of("phases.broken.i_can_see_you");
+            case BROKEN -> List.of(
+                    "phases.broken.i_can_see_you",
+                    "phases.broken.you_shouldnt_be_here");
             case NORMAL, UNUSUAL, DISTURBED -> List.of();
         };
     }
@@ -71,11 +73,23 @@ public final class PhaseVoiceLineController {
             if (sessions.get(session.arena) != session || !player.isOnline()
                     || !isParticipant(session, playerId)) return;
 
-            String line = session.lines.getFirst();
+            String line = chooseLine(session, playerId);
             plugin.getVoiceLineService().play(player, line);
             schedule(session, player, randomDelay(false));
         }, delay);
         session.lineTasks.put(playerId, task);
+    }
+
+    private static String chooseLine(Session session, UUID playerId) {
+        if (session.lines.size() == 1) return session.lines.getFirst();
+        String previous = session.lastLines.get(playerId);
+        String selected = session.lines.get(ThreadLocalRandom.current().nextInt(session.lines.size()));
+        if (selected.equals(previous)) {
+            int current = session.lines.indexOf(selected);
+            selected = session.lines.get((current + 1) % session.lines.size());
+        }
+        session.lastLines.put(playerId, selected);
+        return selected;
     }
 
     private long randomDelay(boolean initial) {
@@ -101,6 +115,7 @@ public final class PhaseVoiceLineController {
     private void stopPlayer(Session session, UUID playerId) {
         BukkitTask task = session.lineTasks.remove(playerId);
         if (task != null) task.cancel();
+        session.lastLines.remove(playerId);
     }
 
     public void stop(String arena) {
@@ -124,6 +139,7 @@ public final class PhaseVoiceLineController {
         private final List<Player> participants;
         private final List<String> lines;
         private final Map<UUID, BukkitTask> lineTasks = new HashMap<>();
+        private final Map<UUID, String> lastLines = new HashMap<>();
         private BukkitTask syncTask;
 
         private Session(String arena, List<Player> participants, List<String> lines) {
