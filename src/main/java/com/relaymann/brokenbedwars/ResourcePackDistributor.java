@@ -91,10 +91,10 @@ public final class ResourcePackDistributor implements Listener {
     }
 
     public void start() {
+        if (!plugin.getConfig().getBoolean("resource-packs.enabled", true)) return;
         try {
             Files.createDirectories(customPacksDirectory);
             Files.createDirectories(pluginDirectory);
-            publishedPack = loadSavedPack();
         } catch (IOException exception) {
             plugin.getLogger().severe("Could not initialize resource-pack storage: " + exception.getMessage());
         }
@@ -155,7 +155,6 @@ public final class ResourcePackDistributor implements Listener {
         Set<Path> added = new LinkedHashSet<>();
 
         Path ownJar = pluginJarOrClassesDirectory();
-        if (ownJar != null) addSource(sources, added, ownJar, SourceType.BUNDLED, "BrokenBedWars");
 
         List<Path> pluginFolders;
         try (Stream<Path> folders = Files.list(pluginsDirectory)) {
@@ -181,6 +180,8 @@ public final class ResourcePackDistributor implements Listener {
                         SourceType.DIRECTORY, "ModelEngine");
             }
         }
+
+        if (ownJar != null) addSource(sources, added, ownJar, SourceType.BUNDLED, "BrokenBedWars");
 
         Path customPacks = customPacksDirectory;
         if (Files.isDirectory(customPacks)) {
@@ -512,7 +513,7 @@ public final class ResourcePackDistributor implements Listener {
                     plugin.getConfig().getString("resource-packs.prompt", "Broken BedWars resources"),
                     required);
             lastSentHashes.put(player.getUniqueId(), pack.sha1);
-            retryCounts.remove(player.getUniqueId());
+            if (!pack.sha1.equals(previous)) retryCounts.remove(player.getUniqueId());
         } catch (IllegalArgumentException exception) {
             plugin.getLogger().warning("Could not send the resource pack to " + player.getName()
                     + ": " + exception.getMessage());
