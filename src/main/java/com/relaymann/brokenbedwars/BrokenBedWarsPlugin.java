@@ -14,6 +14,7 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
     private DiscoveryService discoveryService;
     private BedWarsLifecycleBridge lifecycleBridge;
     private ModelEngineBridge modelEngineBridge;
+    private ResourcePackDistributor resourcePackDistributor;
     private long sessionStartedAt;
 
     @Override
@@ -42,6 +43,8 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
         modelEngineBridge = new ModelEngineBridge(this);
         modelEngineBridge.installBundledModels();
         if (!isEnabled()) return;
+        resourcePackDistributor = new ResourcePackDistributor(this);
+        resourcePackDistributor.start();
         BrokenBedWarsCommand command = new BrokenBedWarsCommand(this);
         if (getCommand("brokenbedwars") != null) {
             getCommand("brokenbedwars").setExecutor(command);
@@ -57,6 +60,7 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
     public void onDisable() {
         if (lifecycleBridge != null) lifecycleBridge.stop();
         if (endingPresentation != null) endingPresentation.stop();
+        if (resourcePackDistributor != null) resourcePackDistributor.stop();
         if (storage != null) storage.close();
     }
 
@@ -94,6 +98,8 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
     }
 
     public ModelEngineBridge getModelEngineBridge() { return modelEngineBridge; }
+
+    public ResourcePackDistributor getResourcePackDistributor() { return resourcePackDistributor; }
 
     public BedWarsLifecycleBridge getLifecycleBridge() {
         return lifecycleBridge;
