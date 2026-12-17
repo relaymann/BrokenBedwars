@@ -10,7 +10,7 @@
   "hoggstrom_corrupted": {
     "sounds": [
       {
-        "name": "hoggstrom_corrupted",
+        "name": "brokenbedwars:hoggstrom_corrupted",
         "stream": true
       }
     ]
@@ -18,7 +18,7 @@
   "minecraft_corrupted": {
     "sounds": [
       {
-        "name": "minecraft_corrupted",
+        "name": "brokenbedwars:minecraft_corrupted",
         "stream": true
       }
     ]
@@ -26,70 +26,70 @@
   "voice/help_me": {
     "sounds": [
       {
-        "name": "voice/help_me"
+        "name": "brokenbedwars:voice/help_me"
       }
     ]
   },
   "voice/i_can_see_you": {
     "sounds": [
       {
-        "name": "voice/i_can_see_you"
+        "name": "brokenbedwars:voice/i_can_see_you"
       }
     ]
   },
   "voice/you_shouldnt_be_here": {
     "sounds": [
       {
-        "name": "voice/you_shouldnt_be_here"
+        "name": "brokenbedwars:voice/you_shouldnt_be_here"
       }
     ]
   },
   "voice/can_you_hear_me": {
     "sounds": [
       {
-        "name": "voice/can_you_hear_me"
+        "name": "brokenbedwars:voice/can_you_hear_me"
       }
     ]
   },
   "voice/why_are_you_still_playing": {
     "sounds": [
       {
-        "name": "voice/why_are_you_still_playing"
+        "name": "brokenbedwars:voice/why_are_you_still_playing"
       }
     ]
   },
   "voice/stop": {
     "sounds": [
       {
-        "name": "voice/stop"
+        "name": "brokenbedwars:voice/stop"
       }
     ]
   },
   "voice/its_not_over": {
     "sounds": [
       {
-        "name": "voice/its_not_over"
+        "name": "brokenbedwars:voice/its_not_over"
       }
     ]
   },
   "voice/dont_turn_around": {
     "sounds": [
       {
-        "name": "voice/dont_turn_around"
+        "name": "brokenbedwars:voice/dont_turn_around"
       }
     ]
   },
   "voice/hello": {
     "sounds": [
       {
-        "name": "voice/hello"
+        "name": "brokenbedwars:voice/hello"
       }
     ]
   },
   "voice/are_you_there": {
     "sounds": [
       {
-        "name": "voice/are_you_there"
+        "name": "brokenbedwars:voice/are_you_there"
       }
     ]
   }
