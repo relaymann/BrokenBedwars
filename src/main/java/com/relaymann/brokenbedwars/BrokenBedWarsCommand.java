@@ -43,6 +43,55 @@ public final class BrokenBedWarsCommand implements CommandExecutor, TabCompleter
             sender.sendMessage(ChatColor.GREEN + "Broken BedWars configuration reloaded.");
             return true;
         }
+        if (args.length == 1 && args[0].equalsIgnoreCase("packstatus")) {
+            ResourcePackDistributor distributor = plugin.getResourcePackDistributor();
+            if (distributor == null) {
+                sender.sendMessage(ChatColor.RED + "Resource-pack distributor is unavailable.");
+                return true;
+            }
+            sender.sendMessage(ChatColor.DARK_GRAY + "Broken BedWars resource-pack status");
+            String global = distributor.getGlobalStatus();
+            sender.sendMessage(ChatColor.GRAY + "Host publication: "
+                    + (global.equals("PUBLISHED") ? ChatColor.GREEN : ChatColor.RED) + global);
+            if (distributor.getPublishedUrl() != null) {
+                sender.sendMessage(ChatColor.GRAY + "Download URL: " + ChatColor.WHITE
+                        + distributor.getPublishedUrl());
+            }
+            if (sender instanceof org.bukkit.entity.Player player) {
+                String status = distributor.getPlayerPackStatus(player);
+                boolean loaded = distributor.isPackLoaded(player);
+                sender.sendMessage(ChatColor.GRAY + "Your client: "
+                        + (loaded ? ChatColor.GREEN + "SUCCESSFULLY_LOADED"
+                        : ChatColor.RED + status));
+            }
+            String failure = distributor.getLastFailure();
+            if (failure != null && !failure.isBlank()) {
+                sender.sendMessage(ChatColor.RED + "Last publication error: " + failure);
+            }
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("packretry")) {
+            ResourcePackDistributor distributor = plugin.getResourcePackDistributor();
+            if (distributor == null) {
+                sender.sendMessage(ChatColor.RED + "Resource-pack distributor is unavailable.");
+                return true;
+            }
+            distributor.forceRefresh();
+            sender.sendMessage(ChatColor.YELLOW + "Resource-pack rebuild and upload requested. Check the server console for the result.");
+            return true;
+        }
+        if (args.length == 1 && args[0].equalsIgnoreCase("packresend")) {
+            if (!(sender instanceof org.bukkit.entity.Player player)) {
+                sender.sendMessage(ChatColor.RED + "This command can only be used by a player.");
+                return true;
+            }
+            ResourcePackDistributor distributor = plugin.getResourcePackDistributor();
+            boolean sent = distributor != null && distributor.resend(player);
+            sender.sendMessage(sent
+                    ? ChatColor.GREEN + "The latest Broken BedWars resource pack was requested again."
+                    : ChatColor.RED + "No published resource pack is available yet. Use /brokenbedwars packstatus.");
+            return true;
+        }
         if (args.length == 2 && args[0].equalsIgnoreCase("soundtest")) {
             if (!(sender instanceof org.bukkit.entity.Player player)) {
                 sender.sendMessage(ChatColor.RED + "This command can only be used by a player.");
@@ -122,14 +171,14 @@ public final class BrokenBedWarsCommand implements CommandExecutor, TabCompleter
             }
             return true;
         }
-        sender.sendMessage(ChatColor.YELLOW + "Usage: /brokenbedwars [status|reload|soundtest <line>|instability <0-100>]");
+        sender.sendMessage(ChatColor.YELLOW + "Usage: /brokenbedwars [status|reload|packstatus|packretry|packresend|soundtest <line>|instability <0-100>]");
         return true;
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!sender.hasPermission("brokenbedwars.admin")) return List.of();
-        if (args.length == 1) return List.of("status", "reload", "soundtest", "instability");
+        if (args.length == 1) return List.of("status", "reload", "packstatus", "packretry", "packresend", "soundtest", "instability");
         if (args.length == 2 && args[0].equalsIgnoreCase("soundtest")) return List.of(
                 "status", "npc.hello", "npc.are_you_there", "npc.can_you_hear_me", "npc.help",
                 "npc.why_are_you_still_playing", "phases.disturbed.dont_turn_around",
