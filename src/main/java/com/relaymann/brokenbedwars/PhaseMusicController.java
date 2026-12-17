@@ -14,7 +14,6 @@ import java.util.Set;
 import java.util.UUID;
 
 public final class PhaseMusicController {
-    private static final String SOUND_ID = "brokenbedwars:wet_hands";
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, Session> sessions = new HashMap<>();
 
@@ -24,22 +23,31 @@ public final class PhaseMusicController {
 
     public void start(String arena, MatchProfile profile, List<Player> participants) {
         stop(arena);
-        if (profile.phase() != AnomalyPhase.DISTURBED
-                || !plugin.getConfig().getBoolean("music.disturbed.enabled", true)) {
+        Track track = trackFor(profile.phase());
+        if (track == null || !plugin.getConfig().getBoolean(track.configPath + ".enabled", true)) {
             return;
         }
 
-        double configuredVolume = plugin.getConfig().getDouble("music.disturbed.volume", 0.55);
+        double configuredVolume = plugin.getConfig().getDouble(track.configPath + ".volume", 0.55);
         if (!Double.isFinite(configuredVolume)) configuredVolume = 0.55;
         float volume = (float) Math.max(0.0, Math.min(1.0, configuredVolume));
         long loopInterval = Math.max(20L,
-                plugin.getConfig().getLong("music.disturbed.loop-interval-ticks", 4110L));
+                plugin.getConfig().getLong(track.configPath + ".loop-interval-ticks", track.defaultLoopTicks));
 
-        Session session = new Session(arena, participants, volume, loopInterval);
+        Session session = new Session(arena, participants, track.soundId, volume, loopInterval);
         sessions.put(arena, session);
         session.syncTask = plugin.getServer().getScheduler().runTaskTimer(
                 plugin, () -> synchronize(session), 1L, 20L);
         synchronize(session);
+    }
+
+    private static Track trackFor(AnomalyPhase phase) {
+        return switch (phase) {
+            case DISTURBED -> new Track("brokenbedwars:wet_hands", "music.disturbed", 4110L);
+            case CORRUPTED -> new Track("brokenbedwars:hoggstrom_corrupted",
+                    "music.corrupted", 1771L);
+            case NORMAL, UNUSUAL, BROKEN -> null;
+        };
     }
 
     private void synchronize(Session session) {
@@ -55,7 +63,7 @@ public final class PhaseMusicController {
             connected.add(playerId);
             if (session.loopTasks.containsKey(playerId)) continue;
 
-            play(player, session.volume);
+            play(player, session.soundId, session.volume);
             BukkitTask loop = plugin.getServer().getScheduler().runTaskTimer(
                     plugin, () -> {
                         if (sessions.get(session.arena) != session
@@ -67,7 +75,7 @@ public final class PhaseMusicController {
                             stopPlayer(session, playerId);
                             return;
                         }
-                        play(player, session.volume);
+                        play(player, session.soundId, session.volume);
                     }, session.loopInterval, session.loopInterval);
             session.loopTasks.put(playerId, loop);
             session.players.put(playerId, player);
@@ -78,9 +86,9 @@ public final class PhaseMusicController {
         }
     }
 
-    private static void play(Player player, float volume) {
+    private static void play(Player player, String soundId, float volume) {
         Location location = player.getLocation();
-        player.playSound(location, SOUND_ID, SoundCategory.MUSIC, volume, 1.0f);
+        player.playSound(location, soundId, SoundCategory.MUSIC, volume, 1.0f);
     }
 
     private void stopPlayer(Session session, UUID playerId) {
@@ -88,7 +96,7 @@ public final class PhaseMusicController {
         if (loop != null) loop.cancel();
         Player player = session.players.remove(playerId);
         if (player != null && player.isOnline()) {
-            player.stopSound(SOUND_ID, SoundCategory.MUSIC);
+            player.stopSound(session.soundId, SoundCategory.MUSIC);
         }
     }
 
@@ -108,18 +116,24 @@ public final class PhaseMusicController {
         for (String arena : new ArrayList<>(sessions.keySet())) stop(arena);
     }
 
+    private record Track(String soundId, String configPath, long defaultLoopTicks) {
+    }
+
     private static final class Session {
         private final String arena;
         private final List<Player> participants;
+        private final String soundId;
         private final float volume;
         private final long loopInterval;
         private final Map<UUID, BukkitTask> loopTasks = new HashMap<>();
         private final Map<UUID, Player> players = new HashMap<>();
         private BukkitTask syncTask;
 
-        private Session(String arena, List<Player> participants, float volume, long loopInterval) {
+        private Session(String arena, List<Player> participants, String soundId,
+                        float volume, long loopInterval) {
             this.arena = arena;
             this.participants = participants;
+            this.soundId = soundId;
             this.volume = volume;
             this.loopInterval = loopInterval;
         }
