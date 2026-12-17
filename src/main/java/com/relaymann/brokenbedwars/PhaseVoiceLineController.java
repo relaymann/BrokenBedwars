@@ -55,6 +55,11 @@ public final class PhaseVoiceLineController {
             if (player == null || !player.isOnline()) continue;
             UUID playerId = player.getUniqueId();
             connected.add(playerId);
+            ResourcePackDistributor distributor = plugin.getResourcePackDistributor();
+            if (distributor == null || !distributor.isPackLoaded(player)) {
+                stopPlayer(session, playerId);
+                continue;
+            }
             if (!session.lineTasks.containsKey(playerId)) {
                 schedule(session, player, randomDelay(true));
             }
@@ -72,8 +77,10 @@ public final class PhaseVoiceLineController {
 
         BukkitTask task = plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             session.lineTasks.remove(playerId);
+            ResourcePackDistributor distributor = plugin.getResourcePackDistributor();
             if (sessions.get(session.arena) != session || !player.isOnline()
-                    || !isParticipant(session, playerId)) return;
+                    || !isParticipant(session, playerId) || distributor == null
+                    || !distributor.isPackLoaded(player)) return;
 
             String line = chooseLine(session, playerId);
             plugin.getVoiceLineService().play(player, line);
