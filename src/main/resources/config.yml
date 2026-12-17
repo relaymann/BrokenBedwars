@@ -59,3 +59,14 @@ music:
     enabled: true
     volume: 0.55
     loop-interval-ticks: 5084
+resource-packs:
+  enabled: true
+  upload-endpoint: https://mcpacks.dev/api/v1/packs
+  pack-format: 88
+  description: Broken BedWars resources
+  prompt: Broken BedWars resources
+  required: false
+  join-delay-ticks: 1
+  rescan-interval-ticks: 1200
+  retry-delay-ticks: 200
+  maximum-retries: 2
