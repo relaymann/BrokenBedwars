@@ -23,11 +23,20 @@ java {
     toolchain.languageVersion = JavaLanguageVersion.of(25)
 }
 
+def bundledAudioArchive = layout.projectDirectory.file('src/main/resources/audio-assets.zip')
+
 processResources {
     filteringCharset = 'UTF-8'
     filesMatching('plugin.yml') {
         expand(version: project.version)
     }
+
+    // Keep the source audio pack compressed in Git, but unpack its OGG files
+    // into the plugin's merged resource-pack directory in every build.
+    from(zipTree(bundledAudioArchive)) {
+        into 'resource-pack'
+    }
+    exclude 'audio-assets.zip'
 }
 
 shadowJar {
@@ -70,6 +79,47 @@ tasks.register('verifySqlitePackaging') {
     }
 }
 
+tasks.register('verifyBundledAudio') {
+    group = 'verification'
+    description = 'Ensures every custom sound referenced by the bundled resource pack is present in the plugin jar.'
+    dependsOn tasks.named('shadowJar')
+
+    doLast {
+        def jarFile = tasks.named('shadowJar').get().archiveFile.get().asFile
+        def requiredAudio = [
+            'resource-pack/assets/brokenbedwars/sounds/hoggstrom_corrupted.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/minecraft_corrupted.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/help_me.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/i_can_see_you.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/you_shouldnt_be_here.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/are_you_there.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/hello.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/dont_turn_around.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/can_you_hear_me.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/stop.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/its_not_over.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/why_are_you_still_playing.ogg'
+        ]
+
+        def zip = new java.util.zip.ZipFile(jarFile)
+        try {
+            def missing = requiredAudio.findAll { path ->
+                def entry = zip.getEntry(path)
+                if (entry == null) return true
+                zip.getInputStream(entry).withCloseable { input -> input.read() == -1 }
+            }
+            if (!missing.isEmpty()) {
+                throw new GradleException("Bundled audio verification failed; missing or empty files: ${missing.join(', ')}")
+            }
+        } finally {
+            zip.close()
+        }
+
+        logger.lifecycle("Verified all ${requiredAudio.size()} bundled custom OGG files in ${jarFile.name}")
+    }
+}
+
 tasks.named('build') {
     dependsOn tasks.named('verifySqlitePackaging')
+    dependsOn tasks.named('verifyBundledAudio')
 }
