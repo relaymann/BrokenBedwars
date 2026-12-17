@@ -693,7 +693,7 @@ public final class ResourcePackDistributor implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             PublishedPack pack = publishedPack;
-            if (pack != null) send(event.getPlayer(), pack, true);
+            if (pack != null) send(event.getPlayer(), pack, false);
         }, Math.max(20L, plugin.getConfig().getLong("resource-packs.join-delay-ticks", 40L)));
     }
 
@@ -752,6 +752,11 @@ public final class ResourcePackDistributor implements Listener {
                 loadedPlayers.remove(playerId);
                 plugin.getLogger().warning("Resource pack was declined by " + event.getPlayer().getName()
                         + ". Custom sounds will remain unavailable until the pack is accepted.");
+            }
+            case DISCARDED -> {
+                loadedPlayers.remove(playerId);
+                plugin.getLogger().warning("Resource pack was discarded by " + event.getPlayer().getName()
+                        + ". The client did not keep the pack; check its Server Resource Packs setting and resend it.");
             }
             default -> {
             }
