@@ -34,6 +34,7 @@ The shaded plugin jar is produced at `build/libs/BrokenBedwars-0.1.0-SNAPSHOT.ja
 - Hidden per-match phase profiles and individualized player history snapshots
 - Delayed Broken-phase announcement with the vanilla cave ambience sound
 - Configurable voice-line registry with per-player cooldowns and an admin playback test
+- Phase-specific voice-line scheduling with randomized delays, join/leave tracking, and bundled resource-pack audio
 - Independent post-match rarity roll and pending-event queue for The Ending
 
 Bundled ModelEngine `.bbmodel` files are installed automatically into ModelEngine's `blueprints/BrokenBedWars` directory and reloaded at startup; no manual blueprint import or ModelEngine config edits are required. ModelEngine still generates the client resource pack, which must be distributed using the server's resource-pack delivery setup. Voice-line identifiers are registered in `sound-lines.yml`; actual recordings and a resource pack are supplied separately. The Ending's rarity roll and participant snapshot are implemented, but its visual sequence is waiting on the audience decision and a safe arena handoff. Phase weights in `config.yml` are provisional and configurable.
