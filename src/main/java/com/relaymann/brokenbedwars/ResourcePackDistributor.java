@@ -72,6 +72,7 @@ public final class ResourcePackDistributor implements Listener {
     private final Map<UUID, Integer> retryCounts = new HashMap<>();
     private final Map<UUID, String> lastSentHashes = new HashMap<>();
     private final Set<UUID> loadedPlayers = new HashSet<>();
+    private final Map<UUID, String> playerPackStatuses = new HashMap<>();
     private volatile PublishedPack publishedPack;
     private volatile String lastFingerprint = "";
     private volatile long lastHostVerificationMillis;
@@ -630,6 +631,7 @@ public final class ResourcePackDistributor implements Listener {
         String previous = lastSentHashes.get(player.getUniqueId());
         if (!changed && pack.sha1.equals(previous)) return;
         loadedPlayers.remove(player.getUniqueId());
+        playerPackStatuses.put(player.getUniqueId(), "SENT");
         try {
             boolean required = plugin.getConfig().getBoolean("resource-packs.required", false);
             String prompt = plugin.getConfig().getString("resource-packs.prompt",
@@ -639,6 +641,7 @@ public final class ResourcePackDistributor implements Listener {
             lastSentHashes.put(player.getUniqueId(), pack.sha1);
             if (!pack.sha1.equals(previous)) retryCounts.remove(player.getUniqueId());
         } catch (IllegalArgumentException exception) {
+            playerPackStatuses.put(player.getUniqueId(), "SEND_ERROR");
             plugin.getLogger().warning("Could not send the resource pack to " + player.getName()
                     + ": " + exception.getMessage());
         }
@@ -658,6 +661,7 @@ public final class ResourcePackDistributor implements Listener {
         retryCounts.remove(playerId);
         lastSentHashes.remove(playerId);
         loadedPlayers.remove(playerId);
+        playerPackStatuses.remove(playerId);
     }
 
     @EventHandler
@@ -665,16 +669,21 @@ public final class ResourcePackDistributor implements Listener {
         PublishedPack pack = publishedPack;
         if (pack == null || !pack.id.equals(event.getID())) return;
         UUID playerId = event.getPlayer().getUniqueId();
+        playerPackStatuses.put(playerId, event.getStatus().name());
         switch (event.getStatus()) {
             case SUCCESSFULLY_LOADED -> {
                 retryCounts.remove(playerId);
                 loadedPlayers.add(playerId);
+                plugin.getLogger().info("Resource pack loaded successfully for "
+                        + event.getPlayer().getName() + ". Custom sounds are ready.");
                 if (plugin.getLifecycleBridge() != null) {
                     plugin.getLifecycleBridge().onResourcePackLoaded(event.getPlayer());
                 }
             }
             case FAILED_DOWNLOAD, INVALID_URL -> {
                 loadedPlayers.remove(playerId);
+                plugin.getLogger().warning("Resource pack failed for " + event.getPlayer().getName()
+                        + " (" + event.getStatus().name() + "). Custom sounds will remain unavailable.");
                 int retries = retryCounts.merge(playerId, 1, Integer::sum);
                 int maximum = Math.max(0, plugin.getConfig().getInt("resource-packs.maximum-retries", 2));
                 if (retries <= maximum) {
@@ -697,7 +706,11 @@ public final class ResourcePackDistributor implements Listener {
                             + event.getPlayer().getName() + " after " + retries + " attempts.");
                 }
             }
-            case DECLINED -> loadedPlayers.remove(playerId);
+            case DECLINED -> {
+                loadedPlayers.remove(playerId);
+                plugin.getLogger().warning("Resource pack was declined by " + event.getPlayer().getName()
+                        + ". Custom sounds will remain unavailable until the pack is accepted.");
+            }
             default -> {
             }
         }
@@ -708,6 +721,19 @@ public final class ResourcePackDistributor implements Listener {
                 && loadedPlayers.contains(player.getUniqueId());
     }
 
+    public String getPlayerPackStatus(Player player) {
+        if (player == null) return "UNKNOWN";
+        if (publishedPack == null) return "NOT_PUBLISHED";
+        return playerPackStatuses.getOrDefault(player.getUniqueId(), "NOT_SENT");
+    }
+
+    public boolean resend(Player player) {
+        PublishedPack current = publishedPack;
+        if (player == null || !player.isOnline() || current == null || stopped) return false;
+        send(player, current, true);
+        return true;
+    }
+
     public void stop() {
         stopped = true;
         if (rescanTask != null) rescanTask.cancel();
@@ -715,6 +741,7 @@ public final class ResourcePackDistributor implements Listener {
         retryCounts.clear();
         lastSentHashes.clear();
         loadedPlayers.clear();
+        playerPackStatuses.clear();
     }
 
     private static Map<String, String> jsonFields(String json) {
