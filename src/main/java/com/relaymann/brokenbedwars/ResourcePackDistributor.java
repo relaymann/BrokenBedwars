@@ -90,6 +90,7 @@ public final class ResourcePackDistributor implements Listener {
     private volatile String lastFingerprint = "";
     private volatile long lastHostVerificationMillis;
     private volatile boolean stopped;
+    private volatile String lastFailure = "No upload attempt has completed yet.";
     private BukkitTask rescanTask;
 
     public ResourcePackDistributor(BrokenBedWarsPlugin plugin) {
@@ -121,9 +122,9 @@ public final class ResourcePackDistributor implements Listener {
             plugin.getLogger().severe("Could not initialize resource-pack storage: " + exception.getMessage());
         }
         Bukkit.getPluginManager().registerEvents(this, plugin);
-        rescanTask = Bukkit.getScheduler().runTaskTimer(plugin, this::refreshIfChanged, 140L,
-                Math.max(200L, plugin.getConfig().getLong("resource-packs.rescan-interval-ticks",
-                        RESCAN_INTERVAL_TICKS)));
+        plugin.getLogger().info("Resource-pack delivery is enabled. Initial pack build starts shortly.");
+        rescanTask = Bukkit.getScheduler().runTaskTimer(plugin, this::refreshIfChanged, 160L,
+                Math.max(100L, plugin.getConfig().getLong("resource-packs.rescan-interval-ticks", 200L)));
     }
 
     private void refreshIfChanged() {
@@ -131,6 +132,8 @@ public final class ResourcePackDistributor implements Listener {
         worker.execute(() -> {
             try {
                 List<PackSource> sources = discoverSources();
+                plugin.getLogger().info("Resource-pack scan found " + sources.size()
+                        + " source(s): " + sources.stream().map(PackSource::label).toList());
                 String fingerprint = fingerprint(sources);
                 if (fingerprint.equals(lastFingerprint)) {
                     long now = System.currentTimeMillis();
@@ -144,7 +147,8 @@ public final class ResourcePackDistributor implements Listener {
 
                 int copied = buildMergedPack(sources);
                 if (copied == 0) {
-                    plugin.getLogger().warning("No resource-pack files were found; no pack was published.");
+                    lastFailure = "The pack builder found no files to publish.";
+                    plugin.getLogger().severe(lastFailure);
                     return;
                 }
 
@@ -163,18 +167,20 @@ public final class ResourcePackDistributor implements Listener {
                 PublishedPack previous = publishedPack;
                 publishedPack = hosted;
                 lastHostVerificationMillis = System.currentTimeMillis();
+                lastFailure = null;
 
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     if (stopped || !plugin.isEnabled()) return;
                     if (previous == null || !previous.sha1.equals(hosted.sha1)) {
                         for (Player player : Bukkit.getOnlinePlayers()) send(player, hosted, true);
                     }
-                    plugin.getLogger().info("Published the merged resource pack (" + copied
-                            + " source files, " + size + " bytes).");
+                    plugin.getLogger().info("Published merged resource pack " + hosted.id
+                            + " (" + copied + " files, " + size + " bytes). Delivery URL: " + hosted.url);
                 });
             } catch (Exception exception) {
+                lastFailure = exception.getClass().getSimpleName() + ": " + exception.getMessage();
                 plugin.getLogger().log(java.util.logging.Level.SEVERE,
-                        "Could not build or publish the merged resource pack.", exception);
+                        "Could not build or publish the merged resource pack: " + lastFailure, exception);
             } finally {
                 refreshing.set(false);
             }
@@ -583,23 +589,27 @@ public final class ResourcePackDistributor implements Listener {
                 HttpRequest.BodyPublishers.ofByteArray(footer));
         HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint))
                 .timeout(Duration.ofMinutes(3))
+                .header("Accept", "application/json")
+                .header("User-Agent", "BrokenBedWars/0.1.0")
                 .header("Content-Type", "multipart/form-data; boundary=" + boundary)
                 .POST(body)
                 .build();
         HttpResponse<String> response = httpClient.send(request,
                 HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (response.statusCode() != 201) {
+        if (response.statusCode() != 201 && response.statusCode() != 200) {
             throw new IOException("Resource-pack host returned HTTP " + response.statusCode()
                     + ": " + response.body());
         }
 
-        Map<String, String> fields = jsonFields(response.body());
-        String uuidValue = fields.get("uuid");
-        String downloadUrl = fields.get("download_url");
-        String remoteSha1 = fields.get("sha1");
+        JsonObject data = responseData(response.body());
+        String uuidValue = stringField(data, "uuid");
+        String downloadUrl = stringField(data, "download_url");
+        String remoteSha1 = stringField(data, "sha1");
         if (uuidValue == null || downloadUrl == null || remoteSha1 == null
+                || !downloadUrl.startsWith("https://")
                 || !remoteSha1.equalsIgnoreCase(sha1)) {
-            throw new IOException("Resource-pack host returned an incomplete or mismatched response.");
+            throw new IOException("Resource-pack host returned an incomplete, insecure, or mismatched response: "
+                    + response.body());
         }
         return new PublishedPack(UUID.fromString(uuidValue), downloadUrl, sha1);
     }
@@ -616,7 +626,7 @@ public final class ResourcePackDistributor implements Listener {
             HttpResponse<String> response = httpClient.send(request,
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             if (response.statusCode() != 200) return false;
-            return pack.sha1.equalsIgnoreCase(jsonFields(response.body()).get("sha1"));
+            return pack.sha1.equalsIgnoreCase(stringField(responseData(response.body()), "sha1"));
         } catch (Exception exception) {
             return false;
         }
@@ -677,7 +687,7 @@ public final class ResourcePackDistributor implements Listener {
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             PublishedPack pack = publishedPack;
             if (pack != null) send(event.getPlayer(), pack, true);
-        }, Math.max(1L, plugin.getConfig().getLong("resource-packs.join-delay-ticks", 1L)));
+        }, Math.max(1L, plugin.getConfig().getLong("resource-packs.join-delay-ticks", 40L)));
     }
 
     @EventHandler
@@ -769,11 +779,55 @@ public final class ResourcePackDistributor implements Listener {
         playerPackStatuses.clear();
     }
 
-    private static Map<String, String> jsonFields(String json) {
-        Map<String, String> fields = new HashMap<>();
-        Matcher matcher = JSON_STRING.matcher(json);
-        while (matcher.find()) fields.put(matcher.group(1), matcher.group(2));
-        return fields;
+    private static JsonObject responseData(String body) throws IOException {
+        try {
+            JsonElement parsed = JsonParser.parseString(body);
+            if (!parsed.isJsonObject()) {
+                throw new IOException("Resource-pack host returned a non-object JSON response.");
+            }
+            JsonObject root = parsed.getAsJsonObject();
+            if (root.has("success") && root.get("success").isJsonPrimitive()
+                    && !root.get("success").getAsBoolean()) {
+                throw new IOException("Resource-pack host rejected the request: "
+                        + (root.has("error") ? root.get("error").getAsString() : body));
+            }
+            if (root.has("data") && root.get("data").isJsonObject()) {
+                return root.getAsJsonObject("data");
+            }
+            return root;
+        } catch (com.google.gson.JsonParseException | IllegalStateException exception) {
+            throw new IOException("Could not parse resource-pack host response: " + body, exception);
+        }
+    }
+
+    private static String stringField(JsonObject object, String key) {
+        if (object == null || !object.has(key) || !object.get(key).isJsonPrimitive()
+                || !object.get(key).getAsJsonPrimitive().isString()) return null;
+        return object.get(key).getAsString();
+    }
+
+    public void forceRefresh() {
+        if (stopped) return;
+        lastFingerprint = "";
+        refreshIfChanged();
+    }
+
+    public String getGlobalStatus() {
+        return publishedPack == null ? "NOT_PUBLISHED" : "PUBLISHED";
+    }
+
+    public String getPublishedUrl() {
+        PublishedPack current = publishedPack;
+        return current == null ? null : current.url;
+    }
+
+    public String getPublishedHash() {
+        PublishedPack current = publishedPack;
+        return current == null ? null : current.sha1;
+    }
+
+    public String getLastFailure() {
+        return lastFailure;
     }
 
     private static String sha1(Path path) throws Exception {
