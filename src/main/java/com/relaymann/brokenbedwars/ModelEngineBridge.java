@@ -9,24 +9,21 @@ import org.bukkit.plugin.Plugin;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.net.URISyntaxException;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.Stream;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 public final class ModelEngineBridge {
     private static final String RESOURCE_PREFIX = "models/";
+    private static final List<String> REQUIRED_MODELS = List.of("null", "the_broken_end");
     private final BrokenBedWarsPlugin plugin;
 
     public ModelEngineBridge(BrokenBedWarsPlugin plugin) {
@@ -41,98 +38,111 @@ public final class ModelEngineBridge {
             return;
         }
 
-        Path destination = modelEngine.getDataFolder().toPath().resolve("blueprints").resolve("BrokenBedWars");
+        Path blueprintRoot = modelEngine.getDataFolder().toPath().resolve("blueprints");
+        Path legacyDirectory = blueprintRoot.resolve("BrokenBedWars");
         List<String> installed = new ArrayList<>();
 
         try {
-            Files.createDirectories(destination);
-            try (JarFile jar = new JarFile(Path.of(plugin.getClass().getProtectionDomain().getCodeSource().getLocation().toURI()).toFile())) {
-                Enumeration<JarEntry> entries = jar.entries();
-                while (entries.hasMoreElements()) {
-                    JarEntry entry = entries.nextElement();
-                    if (entry.isDirectory() || !entry.getName().startsWith(RESOURCE_PREFIX)
-                            || !entry.getName().toLowerCase(Locale.ROOT).endsWith(".bbmodel")) {
-                        continue;
-                    }
+            Files.createDirectories(blueprintRoot);
+            deleteTree(legacyDirectory);
 
-                    String relative = entry.getName().substring(RESOURCE_PREFIX.length());
-                    Path target = destination.resolve(relative).normalize();
-                    if (!target.startsWith(destination) || relative.isBlank()) {
-                        continue;
-                    }
-
-                    Files.createDirectories(target.getParent());
-                    try (InputStream input = jar.getInputStream(entry)) {
-                        Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
-                    }
-                    installed.add(relative);
-                }
-            }
-        } catch (IOException | URISyntaxException exception) {
-            plugin.getLogger().severe("Could not install bundled ModelEngine blueprints: " + exception.getMessage());
-            return;
-        }
-
-        if (installed.isEmpty()) {
-            plugin.getLogger().info("ModelEngine integration is ready. No bundled .bbmodel assets are present yet.");
-            return;
-        }
-
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            boolean reloaded = Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "meg reload models");
-            if (reloaded) {
-                plugin.getLogger().info("Installed and reloaded " + installed.size() + " bundled ModelEngine model(s).");
-            } else {
-                plugin.getLogger().severe("Bundled models were copied, but ModelEngine did not accept 'meg reload models'.");
-            }
-            Bukkit.getScheduler().runTaskLater(plugin,
-                    () -> installBundledResourcePackAssets(modelEngine), 100L);
-        });
-    }
-
-    private void installBundledResourcePackAssets(Plugin modelEngine) {
-        Path destination = modelEngine.getDataFolder().toPath().resolve("resource pack");
-        Path zipPath = modelEngine.getDataFolder().toPath().resolve("resource pack.zip");
-        int copied = 0;
-
-        try {
-            Files.createDirectories(destination);
             Path jarPath = Path.of(plugin.getClass().getProtectionDomain()
                     .getCodeSource().getLocation().toURI());
             try (JarFile jar = new JarFile(jarPath.toFile())) {
                 Enumeration<JarEntry> entries = jar.entries();
                 while (entries.hasMoreElements()) {
                     JarEntry entry = entries.nextElement();
-                    if (entry.isDirectory() || !entry.getName().startsWith("resource-pack/")) continue;
-                    String relative = entry.getName().substring("resource-pack/".length());
-                    Path target = destination.resolve(relative).normalize();
-                    if (!target.startsWith(destination) || relative.isBlank()) continue;
+                    String name = entry.getName();
+                    if (entry.isDirectory() || !name.startsWith(RESOURCE_PREFIX)
+                            || !name.toLowerCase(java.util.Locale.ROOT).endsWith(".bbmodel")) {
+                        continue;
+                    }
+
+                    String relative = name.substring(RESOURCE_PREFIX.length());
+                    Path target = blueprintRoot.resolve(relative).normalize();
+                    if (!target.startsWith(blueprintRoot) || relative.isBlank()) continue;
+
                     Files.createDirectories(target.getParent());
                     try (InputStream input = jar.getInputStream(entry)) {
                         Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
                     }
-                    copied++;
+                    installed.add(target.getFileName().toString());
                 }
+            }
+        } catch (IOException | URISyntaxException exception) {
+            plugin.getLogger().severe("Could not install bundled ModelEngine blueprints: "
+                    + exception.getMessage());
+            return;
+        }
+
+        if (installed.isEmpty()) {
+            plugin.getLogger().severe("No bundled .bbmodel files were found in the Broken BedWars JAR.");
+            return;
+        }
+
+        plugin.getLogger().info("Installed ModelEngine blueprints directly into "
+                + blueprintRoot + ": " + String.join(", ", installed));
+
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            boolean accepted;
+            try {
+                accepted = Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "meg reload models");
+            } catch (RuntimeException exception) {
+                plugin.getLogger().severe("ModelEngine rejected the automatic model reload: "
+                        + exception.getMessage());
+                return;
             }
 
-            if (copied == 0) return;
-            Path temporaryZip = zipPath.resolveSibling("resource pack.zip.tmp");
-            try (Stream<Path> paths = Files.walk(destination);
-                 OutputStream fileOutput = Files.newOutputStream(temporaryZip);
-                 ZipOutputStream zipOutput = new ZipOutputStream(fileOutput)) {
-                for (Path source : paths.filter(Files::isRegularFile).sorted().toList()) {
-                    String name = destination.relativize(source).toString()
-                            .replace('\\', '/');
-                    zipOutput.putNextEntry(new ZipEntry(name));
-                    Files.copy(source, zipOutput);
-                    zipOutput.closeEntry();
+            if (!accepted) {
+                plugin.getLogger().severe("ModelEngine did not execute 'meg reload models'. "
+                        + "The bundled models were copied but have not been imported.");
+                return;
+            }
+
+            plugin.getLogger().info("Requested ModelEngine model import. Verifying registered blueprints shortly.");
+            Bukkit.getScheduler().runTaskLater(plugin, this::verifyBundledModels, 100L);
+        });
+    }
+
+    private void verifyBundledModels() {
+        List<String> missing = new ArrayList<>();
+        for (String modelId : REQUIRED_MODELS) {
+            ActiveModel probe = null;
+            try {
+                probe = ModelEngineAPI.createActiveModel(modelId);
+                if (probe == null) {
+                    missing.add(modelId);
+                }
+            } catch (RuntimeException exception) {
+                missing.add(modelId);
+                plugin.getLogger().warning("ModelEngine could not create blueprint '" + modelId
+                        + "': " + exception.getMessage());
+            } finally {
+                if (probe != null) {
+                    try {
+                        probe.destroy();
+                    } catch (RuntimeException ignored) {
+                    }
                 }
             }
-            Files.move(temporaryZip, zipPath, StandardCopyOption.REPLACE_EXISTING);
-            plugin.getLogger().info("Merged " + copied + " Broken BedWars resource-pack asset(s) into ModelEngine's generated pack.");
-        } catch (IOException | URISyntaxException exception) {
-            plugin.getLogger().severe("Could not merge Broken BedWars resource-pack assets: "
-                    + exception.getMessage());
+        }
+
+        if (missing.isEmpty()) {
+            plugin.getLogger().info("ModelEngine verified both Broken BedWars blueprints: "
+                    + String.join(", ", REQUIRED_MODELS));
+        } else {
+            plugin.getLogger().severe("ModelEngine did not register these Broken BedWars blueprints: "
+                    + String.join(", ", missing)
+                    + ". Check the ModelEngine import log above this message for the parser error.");
+        }
+    }
+
+    private static void deleteTree(Path directory) throws IOException {
+        if (!Files.exists(directory)) return;
+        try (Stream<Path> paths = Files.walk(directory)) {
+            for (Path path : paths.sorted(java.util.Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(path);
+            }
         }
     }
 
