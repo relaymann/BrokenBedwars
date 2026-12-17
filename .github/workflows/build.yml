@@ -31,6 +31,49 @@ jobs:
         with:
           gradle-version: '9.2.1'
 
+      - name: Restore bundled audio from the published Fix 2 pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_url="https://mcpacks.dev/pack/466b8d46-dd0c-429e-8591-e0e1f105ab78/download"
+          source_zip="$RUNNER_TEMP/broken-bedwars-source-pack.zip"
+          curl --fail --location --retry 3 --retry-all-errors "$source_url" --output "$source_zip"
+
+          python3 - "$source_zip" <<'PY'
+          import pathlib
+          import sys
+          import zipfile
+
+          source_path = pathlib.Path(sys.argv[1])
+          output_path = pathlib.Path("src/main/resources/audio-assets.zip")
+          required = [
+              "assets/brokenbedwars/sounds/hoggstrom_corrupted.ogg",
+              "assets/brokenbedwars/sounds/minecraft_corrupted.ogg",
+              "assets/brokenbedwars/sounds/voice/are_you_there.ogg",
+              "assets/brokenbedwars/sounds/voice/hello.ogg",
+              "assets/brokenbedwars/sounds/voice/dont_turn_around.ogg",
+              "assets/brokenbedwars/sounds/voice/can_you_hear_me.ogg",
+              "assets/brokenbedwars/sounds/voice/stop.ogg",
+              "assets/brokenbedwars/sounds/voice/its_not_over.ogg",
+              "assets/brokenbedwars/sounds/voice/why_are_you_still_playing.ogg",
+          ]
+
+          with zipfile.ZipFile(source_path) as source:
+              missing = [name for name in required if name not in source.namelist()]
+              if missing:
+                  raise SystemExit("Published source pack is missing required audio: " + ", ".join(missing))
+
+              output_path.parent.mkdir(parents=True, exist_ok=True)
+              with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as audio:
+                  for name in required:
+                      data = source.read(name)
+                      if not data:
+                          raise SystemExit("Published source pack contains an empty audio file: " + name)
+                      audio.writestr(name, data)
+
+          print(f"Restored and validated {len(required)} custom audio files from the published source pack.")
+          PY
+
       - name: Build plugin
         run: gradle clean build
 
