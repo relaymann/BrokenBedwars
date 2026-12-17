@@ -1,6 +1,7 @@
 package com.relaymann.brokenbedwars;
 
 import org.bukkit.SoundCategory;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
@@ -28,18 +29,18 @@ public final class VoiceLineService {
 
     public boolean play(Player player, String lineKey) {
         if (player == null || !player.isOnline()) return false;
-        String sound = sounds.getString("lines." + lineKey);
+        String sound = getString("lines", lineKey, null);
         if (sound == null || sound.isBlank()) return false;
 
-        long cooldownMillis = Math.max(0L,
-                sounds.getLong("cooldowns." + lineKey, sounds.getLong("default-cooldown-ms", 15000L)));
+        long defaultCooldown = sounds.getLong("default-cooldown-ms", 15000L);
+        long cooldownMillis = Math.max(0L, getLong("cooldowns", lineKey, defaultCooldown));
         String cooldownKey = player.getUniqueId() + ":" + lineKey;
         long now = System.currentTimeMillis();
         long previous = lastPlayed.getOrDefault(cooldownKey, 0L);
         if (now - previous < cooldownMillis) return false;
 
-        float volume = (float) sounds.getDouble("volume." + lineKey, 0.8);
-        float pitch = (float) sounds.getDouble("pitch." + lineKey, 1.0);
+        float volume = (float) getDouble("volume", lineKey, 0.8);
+        float pitch = (float) getDouble("pitch", lineKey, 1.0);
         if (!Float.isFinite(volume)) volume = 0.8f;
         if (!Float.isFinite(pitch)) pitch = 1.0f;
         try {
@@ -52,6 +53,30 @@ public final class VoiceLineService {
         }
         lastPlayed.put(cooldownKey, now);
         return true;
+    }
+
+    private Object getValue(String sectionName, String key) {
+        ConfigurationSection section = sounds.getConfigurationSection(sectionName);
+        if (section != null) {
+            Map<String, Object> directValues = section.getValues(false);
+            if (directValues.containsKey(key)) return directValues.get(key);
+        }
+        return sounds.get(sectionName + "." + key);
+    }
+
+    private String getString(String section, String key, String fallback) {
+        Object value = getValue(section, key);
+        return value instanceof String text ? text : fallback;
+    }
+
+    private long getLong(String section, String key, long fallback) {
+        Object value = getValue(section, key);
+        return value instanceof Number number ? number.longValue() : fallback;
+    }
+
+    private double getDouble(String section, String key, double fallback) {
+        Object value = getValue(section, key);
+        return value instanceof Number number ? number.doubleValue() : fallback;
     }
 
     public void forget(UUID playerId) {
