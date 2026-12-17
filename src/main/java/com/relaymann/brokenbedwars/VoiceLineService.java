@@ -6,6 +6,10 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -24,6 +28,18 @@ public final class VoiceLineService {
         File file = new File(plugin.getDataFolder(), "sound-lines.yml");
         if (!file.exists()) plugin.saveResource("sound-lines.yml", false);
         sounds = YamlConfiguration.loadConfiguration(file);
+        try (InputStream input = plugin.getResource("sound-lines.yml")) {
+            if (input != null) {
+                YamlConfiguration defaults = YamlConfiguration.loadConfiguration(
+                        new InputStreamReader(input, StandardCharsets.UTF_8));
+                sounds.setDefaults(defaults);
+                sounds.options().copyDefaults(true);
+                sounds.save(file);
+            }
+        } catch (IOException exception) {
+            plugin.getLogger().warning("Could not merge default voice-line settings: "
+                    + exception.getMessage());
+        }
         lastPlayed.clear();
     }
 
@@ -77,6 +93,10 @@ public final class VoiceLineService {
     private double getDouble(String section, String key, double fallback) {
         Object value = getValue(section, key);
         return value instanceof Number number ? number.doubleValue() : fallback;
+    }
+
+    public long getTimingTicks(String key, long fallback) {
+        return getLong("timing", key, fallback);
     }
 
     public void forget(UUID playerId) {

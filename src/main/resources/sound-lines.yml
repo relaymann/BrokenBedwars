@@ -1,6 +1,12 @@
 # Add your own sound IDs and resource-pack assets here.
-# The plugin does not ship placeholder recordings.
+# Phase voice lines are optional; their bundled recordings are used by default.
 default-cooldown-ms: 15000
+
+timing:
+  initial-delay-min-ticks: 900
+  initial-delay-max-ticks: 1800
+  repeat-delay-min-ticks: 1800
+  repeat-delay-max-ticks: 3000
 
 lines:
   npc:
@@ -11,6 +17,11 @@ lines:
     whisper: brokenbedwars:voice/presence_whisper
   ending:
     distant: brokenbedwars:voice/ending_distant
+  phases:
+    corrupted:
+      help_me: brokenbedwars:voice/help_me
+    broken:
+      i_can_see_you: brokenbedwars:voice/i_can_see_you
 
 cooldowns:
   npc:
@@ -21,6 +32,11 @@ cooldowns:
     whisper: 120000
   ending:
     distant: 30000
+  phases:
+    corrupted:
+      help_me: 180000
+    broken:
+      i_can_see_you: 180000
 
 volume:
   npc:
@@ -31,6 +47,11 @@ volume:
     whisper: 0.35
   ending:
     distant: 0.4
+  phases:
+    corrupted:
+      help_me: 0.65
+    broken:
+      i_can_see_you: 0.6
 
 pitch:
   npc:
@@ -41,3 +62,8 @@ pitch:
     whisper: 0.9
   ending:
     distant: 0.85
+  phases:
+    corrupted:
+      help_me: 1.0
+    broken:
+      i_can_see_you: 1.0

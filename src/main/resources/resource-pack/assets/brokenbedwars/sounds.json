@@ -22,5 +22,19 @@
         "stream": true
       }
     ]
+  },
+  "voice/help_me": {
+    "sounds": [
+      {
+        "name": "voice/help_me"
+      }
+    ]
+  },
+  "voice/i_can_see_you": {
+    "sounds": [
+      {
+        "name": "voice/i_can_see_you"
+      }
+    ]
   }
 }
