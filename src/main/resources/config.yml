@@ -46,3 +46,8 @@ fog:
   # Fog begins after a player maintains eye contact with Null for three seconds.
   ambient-interval-ticks: 16
   personal-interval-ticks: 5
+music:
+  disturbed:
+    enabled: true
+    volume: 0.55
+    loop-interval-ticks: 4110
