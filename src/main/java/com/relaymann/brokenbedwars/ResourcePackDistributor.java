@@ -405,6 +405,13 @@ public final class ResourcePackDistributor implements Listener {
                     + String.join(", ", missingSounds));
         }
 
+        int normalizedShaders = normalizeShaderImports();
+        validateCustomSoundManifest();
+        if (normalizedShaders > 0) {
+            plugin.getLogger().info("Normalized 26.3 shader include directive(s) for Minecraft 26.2 in "
+                    + normalizedShaders + " merged shader file(s).");
+        }
+
         int format = Math.max(1, plugin.getConfig().getInt("resource-packs.pack-format", 88));
         String description = plugin.getConfig().getString("resource-packs.description",
                 "Broken BedWars resources");
@@ -415,6 +422,76 @@ public final class ResourcePackDistributor implements Listener {
         Files.writeString(outputDirectory.resolve("pack.mcmeta"), metadata, StandardCharsets.UTF_8);
         zipDirectory(outputDirectory, outputZip);
         return copied;
+    }
+
+    private int normalizeShaderImports() throws IOException {
+        Path assets = outputDirectory.resolve("assets");
+        if (!Files.isDirectory(assets)) return 0;
+        int changedFiles = 0;
+        try (Stream<Path> files = Files.walk(assets)) {
+            for (Path file : files.filter(Files::isRegularFile).toList()) {
+                String relative = outputDirectory.relativize(file).toString().replace('\\\\', '/');
+                if (!isShaderSource(relative)) continue;
+                String shader = Files.readString(file, StandardCharsets.UTF_8);
+                String compatible = java.util.regex.Pattern
+                        .compile("(?m)^([\\\\t ]*)#include(?=[\\\\t ])")
+                        .matcher(shader)
+                        .replaceAll("$1#moj_import");
+                if (!compatible.equals(shader)) {
+                    Files.writeString(file, compatible, StandardCharsets.UTF_8);
+                    changedFiles++;
+                }
+            }
+        }
+        return changedFiles;
+    }
+
+    private void validateCustomSoundManifest() throws IOException {
+        Path manifest = outputDirectory.resolve("assets/brokenbedwars/sounds.json");
+        if (!Files.isRegularFile(manifest)) {
+            throw new IOException("Broken BedWars sounds.json is missing from the merged resource pack.");
+        }
+        JsonObject events;
+        try {
+            JsonElement parsed = JsonParser.parseString(Files.readString(manifest, StandardCharsets.UTF_8));
+            if (!parsed.isJsonObject()) {
+                throw new IOException("Broken BedWars sounds.json must contain a JSON object.");
+            }
+            events = parsed.getAsJsonObject();
+        } catch (com.google.gson.JsonParseException exception) {
+            throw new IOException("Broken BedWars sounds.json is invalid JSON.", exception);
+        }
+
+        List<String> invalidReferences = new ArrayList<>();
+        for (Map.Entry<String, JsonElement> event : events.entrySet()) {
+            if (!event.getValue().isJsonObject()) continue;
+            JsonArray sounds = event.getValue().getAsJsonObject().getAsJsonArray("sounds");
+            if (sounds == null) continue;
+            for (JsonElement sound : sounds) {
+                if (!sound.isJsonObject()) continue;
+                JsonElement nameElement = sound.getAsJsonObject().get("name");
+                if (nameElement == null || !nameElement.isJsonPrimitive()) continue;
+                String name = nameElement.getAsString();
+                if (name.startsWith("minecraft:")) continue;
+                if (!name.startsWith("brokenbedwars:")) {
+                    invalidReferences.add(event.getKey() + " -> " + name
+                            + " (custom sounds must use the brokenbedwars namespace)");
+                    continue;
+                }
+                String soundPath = name.substring("brokenbedwars:".length());
+                Path audioFile = outputDirectory.resolve("assets/brokenbedwars/sounds/"
+                        + soundPath + ".ogg").normalize();
+                if (!audioFile.startsWith(outputDirectory)
+                        || !Files.isRegularFile(audioFile) || Files.size(audioFile) == 0L) {
+                    invalidReferences.add(event.getKey() + " -> " + name
+                            + " (matching OGG file is missing)");
+                }
+            }
+        }
+        if (!invalidReferences.isEmpty()) {
+            throw new IOException("Broken BedWars sound manifest validation failed: "
+                    + String.join("; ", invalidReferences));
+        }
     }
 
     private int copyJarRoot(Path source, Path destination) throws IOException {
