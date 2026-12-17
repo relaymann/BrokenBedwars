@@ -43,7 +43,7 @@ public final class PhaseMusicController {
 
     private static Track trackFor(AnomalyPhase phase) {
         return switch (phase) {
-            case DISTURBED -> new Track("brokenbedwars:wet_hands", "music.disturbed", 4110L);
+            case DISTURBED -> new Track("brokenbedwars:wet_hands", "music.disturbed", 1800L);
             case CORRUPTED -> new Track("brokenbedwars:hoggstrom_corrupted",
                     "music.corrupted", 1771L);
             case BROKEN -> new Track("brokenbedwars:minecraft_corrupted",

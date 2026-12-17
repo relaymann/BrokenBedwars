@@ -89,7 +89,11 @@ public final class BrokenBedWarsCommand implements CommandExecutor, TabCompleter
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!sender.hasPermission("brokenbedwars.admin")) return List.of();
         if (args.length == 1) return List.of("status", "reload", "soundtest", "instability");
-        if (args.length == 2 && args[0].equalsIgnoreCase("soundtest")) return List.of("npc.help", "npc.warning", "npc.recognition", "presence.whisper", "ending.distant");
+        if (args.length == 2 && args[0].equalsIgnoreCase("soundtest")) return List.of(
+                "npc.hello", "npc.are_you_there", "npc.can_you_hear_me", "npc.help",
+                "npc.why_are_you_still_playing", "phases.disturbed.dont_turn_around",
+                "phases.corrupted.its_not_over", "phases.broken.stop",
+                "phases.broken.i_can_see_you", "phases.broken.you_shouldnt_be_here");
         if (args.length == 2 && args[0].equalsIgnoreCase("instability")) return List.of("0", "0.1", "1", "5");
         return List.of();
     }

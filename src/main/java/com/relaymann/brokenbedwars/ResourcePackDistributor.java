@@ -33,6 +33,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -70,6 +71,7 @@ public final class ResourcePackDistributor implements Listener {
     private final AtomicBoolean refreshing = new AtomicBoolean();
     private final Map<UUID, Integer> retryCounts = new HashMap<>();
     private final Map<UUID, String> lastSentHashes = new HashMap<>();
+    private final Set<UUID> loadedPlayers = new HashSet<>();
     private volatile PublishedPack publishedPack;
     private volatile String lastFingerprint = "";
     private volatile long lastHostVerificationMillis;
@@ -627,6 +629,7 @@ public final class ResourcePackDistributor implements Listener {
         if (player == null || !player.isOnline()) return;
         String previous = lastSentHashes.get(player.getUniqueId());
         if (!changed && pack.sha1.equals(previous)) return;
+        loadedPlayers.remove(player.getUniqueId());
         try {
             boolean required = plugin.getConfig().getBoolean("resource-packs.required", false);
             String prompt = plugin.getConfig().getString("resource-packs.prompt",
@@ -654,6 +657,7 @@ public final class ResourcePackDistributor implements Listener {
         UUID playerId = event.getPlayer().getUniqueId();
         retryCounts.remove(playerId);
         lastSentHashes.remove(playerId);
+        loadedPlayers.remove(playerId);
     }
 
     @EventHandler
@@ -664,11 +668,13 @@ public final class ResourcePackDistributor implements Listener {
         switch (event.getStatus()) {
             case SUCCESSFULLY_LOADED -> {
                 retryCounts.remove(playerId);
+                loadedPlayers.add(playerId);
                 if (plugin.getLifecycleBridge() != null) {
                     plugin.getLifecycleBridge().onResourcePackLoaded(event.getPlayer());
                 }
             }
             case FAILED_DOWNLOAD, INVALID_URL -> {
+                loadedPlayers.remove(playerId);
                 int retries = retryCounts.merge(playerId, 1, Integer::sum);
                 int maximum = Math.max(0, plugin.getConfig().getInt("resource-packs.maximum-retries", 2));
                 if (retries <= maximum) {
@@ -691,9 +697,15 @@ public final class ResourcePackDistributor implements Listener {
                             + event.getPlayer().getName() + " after " + retries + " attempts.");
                 }
             }
+            case DECLINED -> loadedPlayers.remove(playerId);
             default -> {
             }
         }
+    }
+
+    public boolean isPackLoaded(Player player) {
+        return player != null && player.isOnline() && publishedPack != null
+                && loadedPlayers.contains(player.getUniqueId());
     }
 
     public void stop() {
@@ -702,6 +714,7 @@ public final class ResourcePackDistributor implements Listener {
         worker.shutdownNow();
         retryCounts.clear();
         lastSentHashes.clear();
+        loadedPlayers.clear();
     }
 
     private static Map<String, String> jsonFields(String json) {

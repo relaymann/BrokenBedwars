@@ -1,15 +1,96 @@
 {
-  "wet_hands": { "sounds": [{ "name": "wet_hands", "stream": true }] },
-  "hoggstrom_corrupted": { "sounds": [{ "name": "hoggstrom_corrupted", "stream": true }] },
-  "minecraft_corrupted": { "sounds": [{ "name": "minecraft_corrupted", "stream": true }] },
-  "voice/help_me": { "sounds": [{ "name": "voice/help_me" }] },
-  "voice/i_can_see_you": { "sounds": [{ "name": "voice/i_can_see_you" }] },
-  "voice/you_shouldnt_be_here": { "sounds": [{ "name": "voice/you_shouldnt_be_here" }] },
-  "voice/can_you_hear_me": { "sounds": [{ "name": "voice/can_you_hear_me" }] },
-  "voice/why_are_you_still_playing": { "sounds": [{ "name": "voice/why_are_you_still_playing" }] },
-  "voice/stop": { "sounds": [{ "name": "voice/stop" }] },
-  "voice/its_not_over": { "sounds": [{ "name": "voice/its_not_over" }] },
-  "voice/dont_turn_around": { "sounds": [{ "name": "voice/dont_turn_around" }] },
-  "voice/hello": { "sounds": [{ "name": "voice/hello" }] },
-  "voice/are_you_there": { "sounds": [{ "name": "voice/are_you_there" }] }
+  "wet_hands": {
+    "sounds": [
+      {
+        "name": "minecraft:music/game/wet_hands",
+        "stream": true
+      }
+    ]
+  },
+  "hoggstrom_corrupted": {
+    "sounds": [
+      {
+        "name": "hoggstrom_corrupted",
+        "stream": true
+      }
+    ]
+  },
+  "minecraft_corrupted": {
+    "sounds": [
+      {
+        "name": "minecraft_corrupted",
+        "stream": true
+      }
+    ]
+  },
+  "voice/help_me": {
+    "sounds": [
+      {
+        "name": "voice/help_me"
+      }
+    ]
+  },
+  "voice/i_can_see_you": {
+    "sounds": [
+      {
+        "name": "voice/i_can_see_you"
+      }
+    ]
+  },
+  "voice/you_shouldnt_be_here": {
+    "sounds": [
+      {
+        "name": "voice/you_shouldnt_be_here"
+      }
+    ]
+  },
+  "voice/can_you_hear_me": {
+    "sounds": [
+      {
+        "name": "voice/can_you_hear_me"
+      }
+    ]
+  },
+  "voice/why_are_you_still_playing": {
+    "sounds": [
+      {
+        "name": "voice/why_are_you_still_playing"
+      }
+    ]
+  },
+  "voice/stop": {
+    "sounds": [
+      {
+        "name": "voice/stop"
+      }
+    ]
+  },
+  "voice/its_not_over": {
+    "sounds": [
+      {
+        "name": "voice/its_not_over"
+      }
+    ]
+  },
+  "voice/dont_turn_around": {
+    "sounds": [
+      {
+        "name": "voice/dont_turn_around"
+      }
+    ]
+  },
+  "voice/hello": {
+    "sounds": [
+      {
+        "name": "voice/hello"
+      }
+    ]
+  },
+  "voice/are_you_there": {
+    "sounds": [
+      {
+        "name": "voice/are_you_there"
+      }
+    ]
+  }
 }

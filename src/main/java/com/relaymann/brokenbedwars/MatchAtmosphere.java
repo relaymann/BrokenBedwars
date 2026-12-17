@@ -73,13 +73,21 @@ public final class MatchAtmosphere {
         if (chance <= 0.0 || ThreadLocalRandom.current().nextDouble() >= chance) return;
 
         Location origin = player.getLocation();
+        var world = origin.getWorld();
         Block selected = null;
         int torchCount = 0;
+        int centerX = origin.getBlockX();
+        int centerY = origin.getBlockY();
+        int centerZ = origin.getBlockZ();
+        int minY = Math.max(world.getMinHeight(), centerY - 4);
+        int maxY = Math.min(world.getMaxHeight() - 1, centerY + 6);
         for (int x = -10; x <= 10; x++) {
-            for (int y = -4; y <= 6; y++) {
-                for (int z = -10; z <= 10; z++) {
-                    Block candidate = origin.getWorld().getBlockAt(
-                            origin.getBlockX() + x, origin.getBlockY() + y, origin.getBlockZ() + z);
+            int blockX = centerX + x;
+            for (int z = -10; z <= 10; z++) {
+                int blockZ = centerZ + z;
+                if (!world.isChunkLoaded(blockX >> 4, blockZ >> 4)) continue;
+                for (int y = minY; y <= maxY; y++) {
+                    Block candidate = world.getBlockAt(blockX, y, blockZ);
                     if (!isTorch(candidate.getType())) continue;
                     torchCount++;
                     if (ThreadLocalRandom.current().nextInt(torchCount) == 0) selected = candidate;

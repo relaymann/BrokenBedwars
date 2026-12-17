@@ -58,6 +58,9 @@ public final class NpcShopkeeperVoiceController {
             UUID playerId = player.getUniqueId();
             connected.add(playerId);
 
+            ResourcePackDistributor distributor = plugin.getResourcePackDistributor();
+            if (distributor == null || !distributor.isPackLoaded(player)) continue;
+
             Entity nearby = findNearbyShopkeeper(player, session.shopkeepers);
             if (nearby != null) {
                 if (session.insideRange.add(playerId)) tryPlay(session, player, nearby);
