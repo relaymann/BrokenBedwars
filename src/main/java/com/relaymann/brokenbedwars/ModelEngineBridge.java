@@ -122,7 +122,7 @@ public final class ModelEngineBridge {
                  ZipOutputStream zipOutput = new ZipOutputStream(fileOutput)) {
                 for (Path source : paths.filter(Files::isRegularFile).sorted().toList()) {
                     String name = destination.relativize(source).toString()
-                            .replace('\\\\', '/');
+                            .replace('\\', '/');
                     zipOutput.putNextEntry(new ZipEntry(name));
                     Files.copy(source, zipOutput);
                     zipOutput.closeEntry();
