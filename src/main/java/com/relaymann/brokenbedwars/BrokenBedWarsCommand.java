@@ -40,7 +40,10 @@ public final class BrokenBedWarsCommand implements CommandExecutor, TabCompleter
         if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
             plugin.reloadConfig();
             plugin.getVoiceLineService().reload();
-            sender.sendMessage(ChatColor.GREEN + "Broken BedWars configuration reloaded.");
+            ResourcePackDistributor distributor = plugin.getResourcePackDistributor();
+            if (distributor != null) distributor.forceRefresh();
+            sender.sendMessage(ChatColor.GREEN
+                    + "Broken BedWars configuration reloaded; resource-pack rebuild and resend requested.");
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("packstatus")) {
