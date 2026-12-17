@@ -22,6 +22,7 @@ lines:
       help_me: brokenbedwars:voice/help_me
     broken:
       i_can_see_you: brokenbedwars:voice/i_can_see_you
+      you_shouldnt_be_here: brokenbedwars:voice/you_shouldnt_be_here
 
 cooldowns:
   npc:
@@ -37,6 +38,7 @@ cooldowns:
       help_me: 180000
     broken:
       i_can_see_you: 180000
+      you_shouldnt_be_here: 180000
 
 volume:
   npc:
@@ -52,6 +54,7 @@ volume:
       help_me: 0.65
     broken:
       i_can_see_you: 0.6
+      you_shouldnt_be_here: 0.6
 
 pitch:
   npc:
@@ -67,3 +70,4 @@ pitch:
       help_me: 1.0
     broken:
       i_can_see_you: 1.0
+      you_shouldnt_be_here: 1.0
