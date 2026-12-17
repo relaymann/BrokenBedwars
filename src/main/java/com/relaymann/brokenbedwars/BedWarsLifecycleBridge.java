@@ -21,6 +21,7 @@ public final class BedWarsLifecycleBridge {
     private final Map<String, BukkitTask> scheduledBrokenEvents = new HashMap<>();
     private final BrokenPhaseEvent brokenPhaseEvent;
     private final NullStalker nullStalker;
+    private final PhaseMusicController phaseMusicController;
     private BukkitTask task;
     private boolean warned;
 
@@ -28,6 +29,7 @@ public final class BedWarsLifecycleBridge {
         this.plugin = plugin;
         this.brokenPhaseEvent = new BrokenPhaseEvent(plugin);
         this.nullStalker = new NullStalker(plugin);
+        this.phaseMusicController = new PhaseMusicController(plugin);
     }
 
     public void start() {
@@ -79,6 +81,7 @@ public final class BedWarsLifecycleBridge {
                     activeProfiles.put(id, profile);
                     List<Player> participants = new ArrayList<>(readConnectedPlayers(game, gameApi));
                     activeParticipants.put(id, participants);
+                    phaseMusicController.start(id, profile, participants);
                     Map<java.util.UUID, PlayerMatchProfile> individual = new HashMap<>();
                     for (Player player : participants) {
                         individual.put(player.getUniqueId(), PlayerMatchProfile.create(
@@ -129,6 +132,7 @@ public final class BedWarsLifecycleBridge {
                     MatchProfile profile = activeProfiles.remove(id);
                     Map<java.util.UUID, PlayerMatchProfile> individual = playerProfiles.remove(id);
                     activeParticipants.remove(id);
+                    phaseMusicController.stop(id);
                     nullStalker.stop(id);
                     BukkitTask brokenTask = scheduledBrokenEvents.remove(id);
                     if (brokenTask != null) brokenTask.cancel();
@@ -138,6 +142,7 @@ public final class BedWarsLifecycleBridge {
                         plugin.getPostMatchDirector().onMatchConcluded(profile, participants);
                     }
                 } else if (isIdle(state)) {
+                    phaseMusicController.stop(id);
                     activeProfiles.remove(id);
                     playerProfiles.remove(id);
                     activeParticipants.remove(id);
@@ -149,6 +154,7 @@ public final class BedWarsLifecycleBridge {
             for (String arena : new ArrayList<>(activeProfiles.keySet())) {
                 if (seen.containsKey(arena)) continue;
                 activeProfiles.remove(arena);
+                phaseMusicController.stop(arena);
                 playerProfiles.remove(arena);
                 activeParticipants.remove(arena);
                 nullStalker.stop(arena);
@@ -234,6 +240,7 @@ public final class BedWarsLifecycleBridge {
     public void stop() {
         if (task != null) task.cancel();
         nullStalker.stopAll();
+        phaseMusicController.stopAll();
         for (BukkitTask scheduled : scheduledBrokenEvents.values()) scheduled.cancel();
         scheduledBrokenEvents.clear();
         activeProfiles.clear();
