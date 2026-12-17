@@ -2,6 +2,14 @@
 
 Broken BedWars is a subtle horror addon for Screaming BedWars. Ordinary BedWars remains fully playable; rare, context-aware anomalies add a hidden second layer.
 
+## Latest snapshot download
+
+**[Download the latest Broken BedWars snapshot (.jar)](https://github.com/relaymann/BrokenBedwars/releases/download/snapshot/BrokenBedwars.jar)**
+
+This is a permanent link. Every successful build from the `main` branch replaces the `snapshot` release asset, so the URL stays the same while the JAR is updated. Pull-request builds do not replace it. When a new build fails, the last successful snapshot remains available.
+
+[![Build](https://github.com/relaymann/BrokenBedwars/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/relaymann/BrokenBedwars/actions/workflows/build.yml)
+
 ## Target platform
 
 - Minecraft 26.2
