@@ -430,7 +430,7 @@ public final class ResourcePackDistributor implements Listener {
         int changedFiles = 0;
         try (Stream<Path> files = Files.walk(assets)) {
             for (Path file : files.filter(Files::isRegularFile).toList()) {
-                String relative = outputDirectory.relativize(file).toString().replace('\\\\', '/');
+                String relative = outputDirectory.relativize(file).toString().replace('\\', '/');
                 if (!isShaderSource(relative)) continue;
                 String shader = Files.readString(file, StandardCharsets.UTF_8);
                 String compatible = java.util.regex.Pattern
