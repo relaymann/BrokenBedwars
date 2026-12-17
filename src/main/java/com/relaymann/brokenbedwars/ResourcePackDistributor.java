@@ -582,6 +582,11 @@ public final class ResourcePackDistributor implements Listener {
     private int copyEntry(InputStream input, String relative, Path destination) throws IOException {
         try (InputStream stream = input) {
             if (relative.equalsIgnoreCase("pack.mcmeta")) return 0;
+            if (isMinecraftCoreShader(relative)) {
+                plugin.getLogger().fine("Skipped third-party Minecraft core shader override for 26.2 compatibility: "
+                        + relative);
+                return 0;
+            }
             Path target = safeTarget(destination, relative);
             if (target == null) return 0;
             Files.createDirectories(target.getParent());
@@ -616,6 +621,11 @@ public final class ResourcePackDistributor implements Listener {
             }
             return 1;
         }
+    }
+
+    private static boolean isMinecraftCoreShader(String relative) {
+        String normalized = relative.replace('\\\\', '/').toLowerCase(java.util.Locale.ROOT);
+        return normalized.startsWith("assets/minecraft/shaders/core/");
     }
 
     private static boolean isShaderSource(String relative) {
