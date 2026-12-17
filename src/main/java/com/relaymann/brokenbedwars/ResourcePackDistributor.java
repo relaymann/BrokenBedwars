@@ -380,10 +380,13 @@ public final class ResourcePackDistributor implements Listener {
             };
         }
 
-        List<String> missingSounds = REQUIRED_CUSTOM_SOUND_FILES.stream()
-                .filter(relative -> !Files.isRegularFile(outputDirectory.resolve(relative))
-                        || fileIsEmpty(outputDirectory.resolve(relative)))
-                .toList();
+        List<String> missingSounds = new ArrayList<>();
+        for (String relative : REQUIRED_CUSTOM_SOUND_FILES) {
+            Path soundFile = outputDirectory.resolve(relative);
+            if (!Files.isRegularFile(soundFile) || Files.size(soundFile) == 0L) {
+                missingSounds.add(relative);
+            }
+        }
         if (!missingSounds.isEmpty()) {
             throw new IOException("The merged resource pack is missing required Broken BedWars audio files: "
                     + String.join(", ", missingSounds));
@@ -543,10 +546,6 @@ public final class ResourcePackDistributor implements Listener {
         } catch (RuntimeException exception) {
             return null;
         }
-    }
-
-    private static boolean fileIsEmpty(Path file) throws IOException {
-        return Files.size(file) == 0L;
     }
 
     private void zipDirectory(Path directory, Path zipPath) throws IOException {
