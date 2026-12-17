@@ -6,7 +6,7 @@ Broken BedWars is a subtle horror addon for Screaming BedWars. Ordinary BedWars 
 
 **[Download the latest Broken BedWars snapshot (.jar)](https://github.com/relaymann/BrokenBedwars/releases/download/snapshot/BrokenBedwars.jar)**
 
-This is a permanent link. Every successful build from the `main` branch replaces the `snapshot` release asset, so the URL stays the same while the JAR is updated. Pull-request builds do not replace it. When a new build fails, the last successful snapshot remains available.
+This is a permanent link. Every successful push build from the `main` branch replaces the `snapshot` release asset, so the URL stays the same while the JAR is updated. Pull-request builds do not replace it. When a new build fails, the last successful snapshot remains available. The build verifies that all 12 custom OGG files are inside the JAR before publishing; a snapshot cannot replace the previous one with an incomplete audio package.
 
 [![Build](https://github.com/relaymann/BrokenBedwars/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/relaymann/BrokenBedwars/actions/workflows/build.yml)
 
@@ -43,8 +43,8 @@ The shaded plugin jar is produced at `build/libs/BrokenBedwars-0.1.0-SNAPSHOT.ja
 - Delayed Broken-phase announcement with the vanilla cave ambience sound
 - Configurable voice-line registry with per-player cooldowns and an admin playback test
 - Phase-specific randomized voice lines and phase-aware shopkeeper voices triggered within three blocks of Screaming BedWars store entities
-- Phase-specific randomized voice lines for Corrupted and Broken matches, with bundled OGG recordings
-- Phase-specific voice-line scheduling with randomized delays, join/leave tracking, and bundled resource-pack audio
+- Phase-specific randomized voice lines for Corrupted and Broken matches, with all 12 custom OGG recordings bundled into the plugin JAR
+- Phase-specific voice-line scheduling with randomized delays, join/leave tracking, and automatic delivery of bundled resource-pack audio
 - Independent post-match rarity roll and pending-event queue for The Ending
 
-Bundled ModelEngine `.bbmodel` files are installed automatically into ModelEngine's `blueprints/BrokenBedWars` directory and reloaded at startup; no manual blueprint import or ModelEngine config edits are required. ModelEngine still generates the client resource pack, which must be distributed using the server's resource-pack delivery setup. Voice-line identifiers are registered in `sound-lines.yml`; actual recordings and a resource pack are supplied separately. The Ending's rarity roll and participant snapshot are implemented, but its visual sequence is waiting on the audience decision and a safe arena handoff. Phase weights in `config.yml` are provisional and configurable.
+Bundled ModelEngine `.bbmodel` files are installed automatically into ModelEngine's `blueprints/BrokenBedWars` directory and reloaded at startup; no manual blueprint import or ModelEngine config edits are required. ModelEngine still generates the client resource pack, which must be distributed using the server's resource-pack delivery setup. Voice-line identifiers are registered in `sound-lines.yml`; the voice recordings and phase music are bundled into the plugin JAR and included automatically when the resource pack is assembled. The Ending's rarity roll and participant snapshot are implemented, but its visual sequence is waiting on the audience decision and a safe arena handoff. Phase weights in `config.yml` are provisional and configurable.
