@@ -65,26 +65,45 @@ public final class PhaseMusicController {
             connected.add(playerId);
             if (session.loopTasks.containsKey(playerId)) continue;
 
-            play(player, session.soundId, session.volume);
-            BukkitTask loop = plugin.getServer().getScheduler().runTaskTimer(
-                    plugin, () -> {
-                        if (sessions.get(session.arena) != session
-                                || !player.isOnline()
-                                || session.participants.stream().noneMatch(
-                                        participant -> participant != null
-                                                && participant.getUniqueId().equals(playerId)
-                                                && participant.isOnline())) {
-                            stopPlayer(session, playerId);
-                            return;
-                        }
-                        play(player, session.soundId, session.volume);
-                    }, session.loopInterval, session.loopInterval);
-            session.loopTasks.put(playerId, loop);
-            session.players.put(playerId, player);
+            startPlayer(session, player);
         }
 
         for (UUID playerId : new ArrayList<>(session.loopTasks.keySet())) {
             if (!connected.contains(playerId)) stopPlayer(session, playerId);
+        }
+    }
+
+    private void startPlayer(Session session, Player player) {
+        if (player == null || !player.isOnline()
+                || sessions.get(session.arena) != session) return;
+        UUID playerId = player.getUniqueId();
+        if (session.loopTasks.containsKey(playerId)) return;
+        play(player, session.soundId, session.volume);
+        BukkitTask loop = plugin.getServer().getScheduler().runTaskTimer(
+                plugin, () -> {
+                    boolean participant = session.participants.stream().anyMatch(
+                            current -> current != null && current.getUniqueId().equals(playerId)
+                                    && current.isOnline());
+                    if (sessions.get(session.arena) != session
+                            || !player.isOnline() || !participant) {
+                        stopPlayer(session, playerId);
+                        return;
+                    }
+                    play(player, session.soundId, session.volume);
+                }, session.loopInterval, session.loopInterval);
+        session.loopTasks.put(playerId, loop);
+        session.players.put(playerId, player);
+    }
+
+    public void onResourcePackLoaded(Player player) {
+        if (player == null || !player.isOnline()) return;
+        UUID playerId = player.getUniqueId();
+        for (Session session : new ArrayList<>(sessions.values())) {
+            boolean participant = session.participants.stream().anyMatch(
+                    current -> current != null && current.getUniqueId().equals(playerId));
+            if (!participant) continue;
+            stopPlayer(session, playerId);
+            startPlayer(session, player);
         }
     }
 
