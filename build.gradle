@@ -32,7 +32,44 @@ processResources {
 
 shadowJar {
     archiveClassifier = ''
+    // Gson can be relocated safely; SQLite JDBC uses JNI and must retain
+    // its original org.sqlite package for native method resolution.
     relocate 'com.google.gson', 'com.relaymann.brokenbedwars.lib.gson'
 }
 
-build.dependsOn shadowJar
+tasks.register('verifySqlitePackaging') {
+    group = 'verification'
+    description = 'Ensures SQLite JDBC remains in its original JNI-compatible package.'
+    dependsOn tasks.named('shadowJar')
+
+    doLast {
+        def jarFile = tasks.named('shadowJar').get().archiveFile.get().asFile
+        if (!jarFile.isFile()) {
+            throw new GradleException("Shadow JAR was not produced: ${jarFile}")
+        }
+
+        def zip = new java.util.zip.ZipFile(jarFile)
+        try {
+            def nativeDb = zip.getEntry('org/sqlite/core/NativeDB.class')
+            def relocatedNativeDb = zip.getEntry('com/relaymann/brokenbedwars/lib/sqlite/core/NativeDB.class')
+            def anyRelocatedSqliteClass = zip.entries().toList().any {
+                it.name.startsWith('com/relaymann/brokenbedwars/lib/sqlite/')
+            }
+
+            if (nativeDb == null) {
+                throw new GradleException('SQLite JDBC packaging check failed: org/sqlite/core/NativeDB.class is missing.')
+            }
+            if (relocatedNativeDb != null || anyRelocatedSqliteClass) {
+                throw new GradleException('SQLite JDBC packaging check failed: SQLite classes were relocated. Keep org.sqlite unchanged because its JNI methods require the original package.')
+            }
+        } finally {
+            zip.close()
+        }
+
+        logger.lifecycle("SQLite JNI packaging verified in ${jarFile.name}")
+    }
+}
+
+tasks.named('build') {
+    dependsOn tasks.named('verifySqlitePackaging')
+}
