@@ -1,6 +1,12 @@
 package com.relaymann.brokenbedwars;
 
 import net.kyori.adventure.text.Component;
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -46,6 +52,7 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 public final class ResourcePackDistributor implements Listener {
+    private static final Gson JSON = new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create();
     private static final String DEFAULT_UPLOAD_ENDPOINT = "https://mcpacks.dev/api/v1/packs";
     private static final long RESCAN_INTERVAL_TICKS = 1200L;
     private static final Pattern JSON_STRING = Pattern.compile("\"([a-zA-Z0-9_]+)\"\\s*:\\s*\"([^\"]*)\"");
@@ -176,6 +183,21 @@ public final class ResourcePackDistributor implements Listener {
             collectPluginSources(folder, sources, added);
         }
 
+        try (Stream<Path> entries = Files.list(pluginsDirectory)) {
+            for (Path entry : entries.filter(Files::isRegularFile)
+                    .filter(path -> path.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".jar"))
+                    .sorted().toList()) {
+                if (ownJar != null && entry.toAbsolutePath().normalize().equals(ownJar)) continue;
+                if (jarHasRootPack(entry)) {
+                    addSource(sources, added, entry, SourceType.JAR_ROOT,
+                            entry.getFileName().toString());
+                } else if (jarHasBundledPack(entry)) {
+                    addSource(sources, added, entry, SourceType.BUNDLED,
+                            entry.getFileName().toString());
+                }
+            }
+        }
+
         Path modelEngine = pluginsDirectory.resolve("ModelEngine");
         if (Files.isDirectory(modelEngine)) {
             Path modelZip = modelEngine.resolve("resource pack.zip");
@@ -268,6 +290,22 @@ public final class ResourcePackDistributor implements Listener {
         }
     }
 
+    private boolean jarHasRootPack(Path jarPath) {
+        try (JarFile jar = new JarFile(jarPath.toFile())) {
+            return jar.getJarEntry("pack.mcmeta") != null;
+        } catch (IOException exception) {
+            return false;
+        }
+    }
+
+    private boolean jarHasBundledPack(Path jarPath) {
+        try (JarFile jar = new JarFile(jarPath.toFile())) {
+            return jar.getJarEntry("resource-pack/pack.mcmeta") != null;
+        } catch (IOException exception) {
+            return false;
+        }
+    }
+
     private Path pluginJarOrClassesDirectory() {
         try {
             return Path.of(plugin.getClass().getProtectionDomain().getCodeSource()
@@ -318,6 +356,7 @@ public final class ResourcePackDistributor implements Listener {
         for (PackSource source : sources) {
             copied += switch (source.type) {
                 case BUNDLED -> copyBundled(source.path, outputDirectory);
+                case JAR_ROOT -> copyJarRoot(source.path, outputDirectory);
                 case DIRECTORY -> copyDirectory(source.path, outputDirectory);
                 case ZIP -> copyZip(source.path, outputDirectory);
             };
@@ -332,6 +371,22 @@ public final class ResourcePackDistributor implements Listener {
                 + "\",\"min_format\":[" + format + ",0],\"max_format\":" + format + "}}\n";
         Files.writeString(outputDirectory.resolve("pack.mcmeta"), metadata, StandardCharsets.UTF_8);
         zipDirectory(outputDirectory, outputZip);
+        return copied;
+    }
+
+    private int copyJarRoot(Path source, Path destination) throws IOException {
+        int copied = 0;
+        try (JarFile jar = new JarFile(source.toFile())) {
+            var entries = jar.entries();
+            while (entries.hasMoreElements()) {
+                JarEntry entry = entries.nextElement();
+                String name = entry.getName();
+                if (entry.isDirectory() || name.equalsIgnoreCase("pack.mcmeta")) continue;
+                if (!name.startsWith("assets/") && !name.startsWith("overlays/")
+                        && !name.equalsIgnoreCase("pack.png")) continue;
+                copied += copyEntry(jar.getInputStream(entry), name, destination);
+            }
+        }
         return copied;
     }
 
@@ -360,11 +415,10 @@ public final class ResourcePackDistributor implements Listener {
                 if (Files.isSymbolicLink(file)) continue;
                 String relative = source.relativize(file).toString().replace('\\', '/');
                 if (relative.equalsIgnoreCase("pack.mcmeta")) continue;
-                Path target = safeTarget(destination, relative);
-                if (target == null) continue;
-                Files.createDirectories(target.getParent());
-                Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING);
-                copied++;
+                if (safeTarget(destination, relative) == null) continue;
+                try (InputStream input = Files.newInputStream(file)) {
+                    copied += copyEntry(input, relative, destination);
+                }
             }
         }
         return copied;
@@ -389,9 +443,46 @@ public final class ResourcePackDistributor implements Listener {
             Path target = safeTarget(destination, relative);
             if (target == null) return 0;
             Files.createDirectories(target.getParent());
-            Files.copy(stream, target, StandardCopyOption.REPLACE_EXISTING);
+            if (relative.toLowerCase(java.util.Locale.ROOT).endsWith(".json")
+                    && Files.isRegularFile(target)) {
+                byte[] incoming = stream.readAllBytes();
+                try {
+                    JsonElement existingJson = JsonParser.parseString(
+                            Files.readString(target, StandardCharsets.UTF_8));
+                    JsonElement incomingJson = JsonParser.parseString(
+                            new String(incoming, StandardCharsets.UTF_8));
+                    JsonElement merged = mergeJson(existingJson, incomingJson);
+                    Files.writeString(target, JSON.toJson(merged), StandardCharsets.UTF_8);
+                } catch (com.google.gson.JsonParseException exception) {
+                    plugin.getLogger().warning("Could not merge JSON resource '" + relative
+                            + "' from a resource pack; using the later pack's file.");
+                    Files.write(target, incoming);
+                }
+            } else {
+                Files.copy(stream, target, StandardCopyOption.REPLACE_EXISTING);
+            }
             return 1;
         }
+    }
+
+    private static JsonElement mergeJson(JsonElement existing, JsonElement incoming) {
+        if (existing.isJsonObject() && incoming.isJsonObject()) {
+            JsonObject result = existing.getAsJsonObject();
+            for (Map.Entry<String, JsonElement> entry : incoming.getAsJsonObject().entrySet()) {
+                String key = entry.getKey();
+                JsonElement value = entry.getValue();
+                result.add(key, result.has(key) ? mergeJson(result.get(key), value) : value.deepCopy());
+            }
+            return result;
+        }
+        if (existing.isJsonArray() && incoming.isJsonArray()) {
+            JsonArray result = existing.getAsJsonArray();
+            for (JsonElement value : incoming.getAsJsonArray()) {
+                if (!result.contains(value)) result.add(value.deepCopy());
+            }
+            return result;
+        }
+        return incoming.deepCopy();
     }
 
     private Path safeTarget(Path destination, String relative) {
@@ -618,6 +709,7 @@ public final class ResourcePackDistributor implements Listener {
 
     private enum SourceType {
         BUNDLED,
+        JAR_ROOT,
         DIRECTORY,
         ZIP
     }
