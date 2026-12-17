@@ -583,9 +583,9 @@ public final class ResourcePackDistributor implements Listener {
             String endpoint = plugin.getConfig().getString("resource-packs.upload-endpoint",
                     DEFAULT_UPLOAD_ENDPOINT);
             if (endpoint == null || endpoint.isBlank()) endpoint = DEFAULT_UPLOAD_ENDPOINT;
-            int slash = endpoint.lastIndexOf('/');
-            String base = slash < 0 ? endpoint : endpoint.substring(0, slash);
-            HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/" + pack.id))
+            String collectionUrl = endpoint.replaceAll("/+$", "");
+            HttpRequest request = HttpRequest.newBuilder(
+                    URI.create(collectionUrl + "/" + pack.id))
                     .timeout(Duration.ofSeconds(20)).GET().build();
             HttpResponse<String> response = httpClient.send(request,
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
