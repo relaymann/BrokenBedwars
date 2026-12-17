@@ -39,6 +39,7 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
         discoveryService = new DiscoveryService(this);
         lifecycleBridge = new BedWarsLifecycleBridge(this);
         lifecycleBridge.start();
+        if (!isEnabled()) return;
         getServer().getPluginManager().registerEvents(new NullDialogueListener(this), this);
         modelEngineBridge = new ModelEngineBridge(this);
         modelEngineBridge.installBundledModels();
