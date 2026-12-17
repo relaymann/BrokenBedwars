@@ -33,10 +33,12 @@ processResources {
 
     // Keep the source audio pack compressed in Git, but unpack its OGG files
     // into the plugin's merged resource-pack directory in every build.
-    from(zipTree(bundledAudioArchive)) {
-        into 'resource-pack'
+    if (bundledAudioArchive.asFile.exists()) {
+        from(zipTree(bundledAudioArchive)) {
+            into 'resource-pack'
+        }
+        exclude 'audio-assets.zip'
     }
-    exclude 'audio-assets.zip'
 }
 
 shadowJar {
