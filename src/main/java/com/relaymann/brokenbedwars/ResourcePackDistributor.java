@@ -58,6 +58,19 @@ public final class ResourcePackDistributor implements Listener {
     private static final Gson JSON = new GsonBuilder().disableHtmlEscaping().setPrettyPrinting().create();
     private static final String DEFAULT_UPLOAD_ENDPOINT = "https://mcpacks.dev/api/v1/packs";
     private static final long RESCAN_INTERVAL_TICKS = 1200L;
+    private static final List<String> REQUIRED_CUSTOM_SOUND_FILES = List.of(
+            "assets/brokenbedwars/sounds/voice/help_me.ogg",
+            "assets/brokenbedwars/sounds/voice/i_can_see_you.ogg",
+            "assets/brokenbedwars/sounds/voice/you_shouldnt_be_here.ogg",
+            "assets/brokenbedwars/sounds/voice/hello.ogg",
+            "assets/brokenbedwars/sounds/voice/are_you_there.ogg",
+            "assets/brokenbedwars/sounds/voice/can_you_hear_me.ogg",
+            "assets/brokenbedwars/sounds/voice/why_are_you_still_playing.ogg",
+            "assets/brokenbedwars/sounds/voice/stop.ogg",
+            "assets/brokenbedwars/sounds/voice/its_not_over.ogg",
+            "assets/brokenbedwars/sounds/voice/dont_turn_around.ogg",
+            "assets/brokenbedwars/sounds/hoggstrom_corrupted.ogg",
+            "assets/brokenbedwars/sounds/minecraft_corrupted.ogg");
     private static final Pattern JSON_STRING = Pattern.compile("\"([a-zA-Z0-9_]+)\"\\s*:\\s*\"([^\"]*)\"");
     private final BrokenBedWarsPlugin plugin;
     private final Path pluginDirectory;
@@ -367,6 +380,15 @@ public final class ResourcePackDistributor implements Listener {
             };
         }
 
+        List<String> missingSounds = REQUIRED_CUSTOM_SOUND_FILES.stream()
+                .filter(relative -> !Files.isRegularFile(outputDirectory.resolve(relative))
+                        || fileIsEmpty(outputDirectory.resolve(relative)))
+                .toList();
+        if (!missingSounds.isEmpty()) {
+            throw new IOException("The merged resource pack is missing required Broken BedWars audio files: "
+                    + String.join(", ", missingSounds));
+        }
+
         int format = Math.max(1, plugin.getConfig().getInt("resource-packs.pack-format", 88));
         String description = plugin.getConfig().getString("resource-packs.description",
                 "Broken BedWars resources");
@@ -521,6 +543,10 @@ public final class ResourcePackDistributor implements Listener {
         } catch (RuntimeException exception) {
             return null;
         }
+    }
+
+    private static boolean fileIsEmpty(Path file) throws IOException {
+        return Files.size(file) == 0L;
     }
 
     private void zipDirectory(Path directory, Path zipPath) throws IOException {
