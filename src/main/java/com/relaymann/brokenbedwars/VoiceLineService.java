@@ -1,5 +1,6 @@
 package com.relaymann.brokenbedwars;
 
+import org.bukkit.Location;
 import org.bukkit.SoundCategory;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -44,7 +45,12 @@ public final class VoiceLineService {
     }
 
     public boolean play(Player player, String lineKey) {
-        if (player == null || !player.isOnline()) return false;
+        return playAt(player, player == null ? null : player.getLocation(), lineKey);
+    }
+
+    public boolean playAt(Player player, Location soundLocation, String lineKey) {
+        if (player == null || !player.isOnline() || soundLocation == null
+                || soundLocation.getWorld() == null) return false;
         String sound = getString("lines", lineKey, null);
         if (sound == null || sound.isBlank()) return false;
 
@@ -60,7 +66,7 @@ public final class VoiceLineService {
         if (!Float.isFinite(volume)) volume = 0.8f;
         if (!Float.isFinite(pitch)) pitch = 1.0f;
         try {
-            player.playSound(player.getLocation(), sound, SoundCategory.VOICE,
+            player.playSound(soundLocation, sound, SoundCategory.VOICE,
                     Math.max(0.0f, Math.min(4.0f, volume)),
                     Math.max(0.5f, Math.min(2.0f, pitch)));
         } catch (IllegalArgumentException exception) {

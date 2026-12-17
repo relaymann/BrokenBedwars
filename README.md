@@ -34,6 +34,7 @@ The shaded plugin jar is produced at `build/libs/BrokenBedwars-0.1.0-SNAPSHOT.ja
 - Hidden per-match phase profiles and individualized player history snapshots
 - Delayed Broken-phase announcement with the vanilla cave ambience sound
 - Configurable voice-line registry with per-player cooldowns and an admin playback test
+- Phase-specific randomized voice lines and phase-aware shopkeeper voices triggered within three blocks of Screaming BedWars store entities
 - Phase-specific randomized voice lines for Corrupted and Broken matches, with bundled OGG recordings
 - Phase-specific voice-line scheduling with randomized delays, join/leave tracking, and bundled resource-pack audio
 - Independent post-match rarity roll and pending-event queue for The Ending

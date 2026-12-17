@@ -1,6 +1,7 @@
 package com.relaymann.brokenbedwars;
 
 import org.bukkit.Bukkit;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -18,11 +19,13 @@ public final class BedWarsLifecycleBridge {
     private final Map<String, AnomalyPhase> upcomingPhases = new HashMap<>();
     private final Map<String, Map<java.util.UUID, PlayerMatchProfile>> playerProfiles = new HashMap<>();
     private final Map<String, List<Player>> activeParticipants = new HashMap<>();
+    private final Map<String, List<Entity>> activeShopkeepers = new HashMap<>();
     private final Map<String, BukkitTask> scheduledBrokenEvents = new HashMap<>();
     private final BrokenPhaseEvent brokenPhaseEvent;
     private final NullStalker nullStalker;
     private final PhaseMusicController phaseMusicController;
     private final PhaseVoiceLineController phaseVoiceLineController;
+    private final NpcShopkeeperVoiceController npcShopkeeperVoiceController;
     private BukkitTask task;
     private boolean warned;
 
@@ -32,6 +35,7 @@ public final class BedWarsLifecycleBridge {
         this.nullStalker = new NullStalker(plugin);
         this.phaseMusicController = new PhaseMusicController(plugin);
         this.phaseVoiceLineController = new PhaseVoiceLineController(plugin);
+        this.npcShopkeeperVoiceController = new NpcShopkeeperVoiceController(plugin);
     }
 
     public void start() {
@@ -83,8 +87,11 @@ public final class BedWarsLifecycleBridge {
                     activeProfiles.put(id, profile);
                     List<Player> participants = new ArrayList<>(readConnectedPlayers(game, gameApi));
                     activeParticipants.put(id, participants);
+                    List<Entity> shopkeepers = new ArrayList<>(readShopkeepers(game, gameApi, bedWarsLoader));
+                    activeShopkeepers.put(id, shopkeepers);
                     phaseMusicController.start(id, profile, participants);
                     phaseVoiceLineController.start(id, profile, participants);
+                    npcShopkeeperVoiceController.start(id, profile, participants, shopkeepers);
                     Map<java.util.UUID, PlayerMatchProfile> individual = new HashMap<>();
                     for (Player player : participants) {
                         individual.put(player.getUniqueId(), PlayerMatchProfile.create(
@@ -113,6 +120,11 @@ public final class BedWarsLifecycleBridge {
                     if (participants != null) {
                         participants.clear();
                         participants.addAll(readConnectedPlayers(game, gameApi));
+                        List<Entity> shopkeepers = activeShopkeepers.get(id);
+                        if (shopkeepers != null) {
+                            shopkeepers.clear();
+                            shopkeepers.addAll(readShopkeepers(game, gameApi, bedWarsLoader));
+                        }
                         Map<java.util.UUID, PlayerMatchProfile> individual = playerProfiles.get(id);
                         MatchProfile profile = activeProfiles.get(id);
                         if (individual != null && profile != null) {
@@ -135,6 +147,8 @@ public final class BedWarsLifecycleBridge {
                     MatchProfile profile = activeProfiles.remove(id);
                     Map<java.util.UUID, PlayerMatchProfile> individual = playerProfiles.remove(id);
                     activeParticipants.remove(id);
+                    activeShopkeepers.remove(id);
+                    npcShopkeeperVoiceController.stop(id);
                     phaseMusicController.stop(id);
                     phaseVoiceLineController.stop(id);
                     nullStalker.stop(id);
@@ -151,6 +165,8 @@ public final class BedWarsLifecycleBridge {
                     activeProfiles.remove(id);
                     playerProfiles.remove(id);
                     activeParticipants.remove(id);
+                    activeShopkeepers.remove(id);
+                    npcShopkeeperVoiceController.stop(id);
                     if ("WAITING".equals(state)) {
                         upcomingPhases.computeIfAbsent(id, ignored -> plugin.getAnomalyDirector().selectPhase());
                     }
@@ -163,6 +179,8 @@ public final class BedWarsLifecycleBridge {
                 phaseVoiceLineController.stop(arena);
                 playerProfiles.remove(arena);
                 activeParticipants.remove(arena);
+                activeShopkeepers.remove(arena);
+                npcShopkeeperVoiceController.stop(arena);
                 nullStalker.stop(arena);
                 BukkitTask brokenTask = scheduledBrokenEvents.remove(arena);
                 if (brokenTask != null) brokenTask.cancel();
@@ -183,6 +201,27 @@ public final class BedWarsLifecycleBridge {
                         "Could not read the Screaming BedWars public API. Match anomalies are paused until compatibility is restored.",
                         exception);
             }
+        }
+    }
+
+    private List<Entity> readShopkeepers(Object game, Class<?> gameApi, ClassLoader bedWarsLoader) {
+        try {
+            Object storesValue = gameApi.getMethod("getGameStores").invoke(game);
+            if (!(storesValue instanceof Iterable<?> stores)) return List.of();
+            Class<?> storeApi = Class.forName(
+                    "org.screamingsandals.bedwars.api.game.GameStore", true, bedWarsLoader);
+            var getEntity = storeApi.getMethod("getEntity");
+            List<Entity> result = new ArrayList<>();
+            for (Object store : stores) {
+                if (store == null) continue;
+                Object entity = getEntity.invoke(store);
+                if (entity instanceof Entity shopkeeper && shopkeeper.isValid()) {
+                    result.add(shopkeeper);
+                }
+            }
+            return result;
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            return List.of();
         }
     }
 
@@ -252,12 +291,14 @@ public final class BedWarsLifecycleBridge {
         nullStalker.stopAll();
         phaseMusicController.stopAll();
         phaseVoiceLineController.stopAll();
+        npcShopkeeperVoiceController.stopAll();
         for (BukkitTask scheduled : scheduledBrokenEvents.values()) scheduled.cancel();
         scheduledBrokenEvents.clear();
         activeProfiles.clear();
         upcomingPhases.clear();
         playerProfiles.clear();
         activeParticipants.clear();
+        activeShopkeepers.clear();
         previousStates.clear();
     }
 }

@@ -17,6 +17,7 @@ import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -49,6 +50,7 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 public final class ResourcePackDistributor implements Listener {
@@ -401,7 +403,11 @@ public final class ResourcePackDistributor implements Listener {
                 JarEntry entry = entries.nextElement();
                 if (entry.isDirectory() || !entry.getName().startsWith("resource-pack/")) continue;
                 String relative = entry.getName().substring("resource-pack/".length());
-                copied += copyEntry(jar.getInputStream(entry), relative, destination);
+                if (relative.equals("voice-lines.zip")) {
+                    copied += copyBundledVoiceArchive(jar.getInputStream(entry), destination);
+                } else {
+                    copied += copyEntry(jar.getInputStream(entry), relative, destination);
+                }
             }
         }
         return copied;
@@ -432,6 +438,24 @@ public final class ResourcePackDistributor implements Listener {
                 ZipEntry entry = entries.nextElement();
                 if (entry.isDirectory() || entry.getName().equalsIgnoreCase("pack.mcmeta")) continue;
                 copied += copyEntry(zip.getInputStream(entry), entry.getName(), destination);
+            }
+        }
+        return copied;
+    }
+
+    private int copyBundledVoiceArchive(InputStream input, Path destination) throws IOException {
+        int copied = 0;
+        try (ZipInputStream zip = new ZipInputStream(input)) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                String name = entry.getName().replace('\\', '/');
+                if (!entry.isDirectory()
+                        && name.startsWith("assets/brokenbedwars/sounds/voice/")
+                        && name.toLowerCase(java.util.Locale.ROOT).endsWith(".ogg")) {
+                    byte[] bytes = zip.readAllBytes();
+                    copied += copyEntry(new ByteArrayInputStream(bytes), name, destination);
+                }
+                zip.closeEntry();
             }
         }
         return copied;

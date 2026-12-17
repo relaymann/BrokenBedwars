@@ -1,5 +1,4 @@
-# Add your own sound IDs and resource-pack assets here.
-# Phase voice lines are optional; their bundled recordings are used by default.
+# Add custom sounds or adjust the phase voice timings here.
 default-cooldown-ms: 15000
 
 timing:
@@ -7,67 +6,73 @@ timing:
   initial-delay-max-ticks: 1800
   repeat-delay-min-ticks: 1800
   repeat-delay-max-ticks: 3000
+  npc-approach-min-ticks: 600
+  npc-approach-max-ticks: 900
 
 lines:
   npc:
-    help: brokenbedwars:voice/npc_help
-    warning: brokenbedwars:voice/npc_warning
-    recognition: brokenbedwars:voice/npc_recognition
-  presence:
-    whisper: brokenbedwars:voice/presence_whisper
-  ending:
-    distant: brokenbedwars:voice/ending_distant
+    hello: brokenbedwars:voice/hello
+    are_you_there: brokenbedwars:voice/are_you_there
+    can_you_hear_me: brokenbedwars:voice/can_you_hear_me
+    help: brokenbedwars:voice/help_me
+    why_are_you_still_playing: brokenbedwars:voice/why_are_you_still_playing
   phases:
+    disturbed:
+      dont_turn_around: brokenbedwars:voice/dont_turn_around
     corrupted:
-      help_me: brokenbedwars:voice/help_me
+      its_not_over: brokenbedwars:voice/its_not_over
     broken:
+      stop: brokenbedwars:voice/stop
       i_can_see_you: brokenbedwars:voice/i_can_see_you
       you_shouldnt_be_here: brokenbedwars:voice/you_shouldnt_be_here
 
 cooldowns:
   npc:
-    help: 45000
-    warning: 60000
-    recognition: 90000
-  presence:
-    whisper: 120000
-  ending:
-    distant: 30000
+    hello: 90000
+    are_you_there: 105000
+    can_you_hear_me: 120000
+    help: 120000
+    why_are_you_still_playing: 150000
   phases:
+    disturbed:
+      dont_turn_around: 120000
     corrupted:
-      help_me: 180000
+      its_not_over: 120000
     broken:
+      stop: 140000
       i_can_see_you: 180000
       you_shouldnt_be_here: 180000
 
 volume:
   npc:
-    help: 0.65
-    warning: 0.7
-    recognition: 0.55
-  presence:
-    whisper: 0.35
-  ending:
-    distant: 0.4
+    hello: 0.48
+    are_you_there: 0.48
+    can_you_hear_me: 0.52
+    help: 0.58
+    why_are_you_still_playing: 0.55
   phases:
+    disturbed:
+      dont_turn_around: 0.42
     corrupted:
-      help_me: 0.65
+      its_not_over: 0.48
     broken:
-      i_can_see_you: 0.6
-      you_shouldnt_be_here: 0.6
+      stop: 0.55
+      i_can_see_you: 0.55
+      you_shouldnt_be_here: 0.55
 
 pitch:
   npc:
-    help: 1.0
-    warning: 0.95
-    recognition: 1.0
-  presence:
-    whisper: 0.9
-  ending:
-    distant: 0.85
+    hello: 0.94
+    are_you_there: 0.9
+    can_you_hear_me: 0.92
+    help: 0.95
+    why_are_you_still_playing: 0.9
   phases:
+    disturbed:
+      dont_turn_around: 0.9
     corrupted:
-      help_me: 1.0
+      its_not_over: 0.95
     broken:
+      stop: 0.9
       i_can_see_you: 1.0
-      you_shouldnt_be_here: 1.0
+      you_shouldnt_be_here: 0.95
