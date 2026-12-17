@@ -748,6 +748,13 @@ public final class ResourcePackDistributor implements Listener {
                             + event.getPlayer().getName() + " after " + retries + " attempts.");
                 }
             }
+            case FAILED_RELOAD -> {
+                loadedPlayers.remove(playerId);
+                plugin.getLogger().severe("Resource pack was downloaded but Minecraft could not apply it for "
+                        + event.getPlayer().getName() + ". Check the player's .minecraft/logs/latest.log "
+                        + "for the first resource reload error. Published pack id=" + pack.id
+                        + ", sha1=" + pack.sha1 + ".");
+            }
             case DECLINED -> {
                 loadedPlayers.remove(playerId);
                 plugin.getLogger().warning("Resource pack was declined by " + event.getPlayer().getName()
