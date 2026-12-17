@@ -55,3 +55,7 @@ music:
     enabled: true
     volume: 0.55
     loop-interval-ticks: 1771
+  broken:
+    enabled: true
+    volume: 0.55
+    loop-interval-ticks: 5084

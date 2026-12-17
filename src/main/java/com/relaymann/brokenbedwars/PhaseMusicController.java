@@ -46,7 +46,9 @@ public final class PhaseMusicController {
             case DISTURBED -> new Track("brokenbedwars:wet_hands", "music.disturbed", 4110L);
             case CORRUPTED -> new Track("brokenbedwars:hoggstrom_corrupted",
                     "music.corrupted", 1771L);
-            case NORMAL, UNUSUAL, BROKEN -> null;
+            case BROKEN -> new Track("brokenbedwars:minecraft_corrupted",
+                    "music.broken", 5084L);
+            case NORMAL, UNUSUAL -> null;
         };
     }
 

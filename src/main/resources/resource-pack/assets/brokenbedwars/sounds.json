@@ -14,5 +14,13 @@
         "stream": true
       }
     ]
+  },
+  "minecraft_corrupted": {
+    "sounds": [
+      {
+        "name": "minecraft_corrupted",
+        "stream": true
+      }
+    ]
   }
 }
