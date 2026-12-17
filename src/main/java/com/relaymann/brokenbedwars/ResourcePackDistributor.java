@@ -82,6 +82,7 @@ public final class ResourcePackDistributor implements Listener {
     private final ExecutorService worker;
     private final HttpClient httpClient;
     private final AtomicBoolean refreshing = new AtomicBoolean();
+    private final AtomicBoolean forceRefreshRequested = new AtomicBoolean();
     private final Map<UUID, Integer> retryCounts = new HashMap<>();
     private final Map<UUID, String> lastSentHashes = new HashMap<>();
     private final Set<UUID> loadedPlayers = new HashSet<>();
@@ -131,12 +132,14 @@ public final class ResourcePackDistributor implements Listener {
     private void refreshIfChanged() {
         if (stopped || !refreshing.compareAndSet(false, true)) return;
         worker.execute(() -> {
+            boolean forceResend = forceRefreshRequested.getAndSet(false);
+            if (forceResend) lastFingerprint = "";
             try {
                 List<PackSource> sources = discoverSources();
                 plugin.getLogger().info("Resource-pack scan found " + sources.size()
                         + " source(s): " + sources.stream().map(PackSource::label).toList());
                 String fingerprint = fingerprint(sources);
-                if (fingerprint.equals(lastFingerprint)) {
+                if (!forceResend && fingerprint.equals(lastFingerprint)) {
                     long now = System.currentTimeMillis();
                     if (now - lastHostVerificationMillis < Duration.ofHours(6).toMillis()) return;
                     PublishedPack current = publishedPack;
@@ -172,7 +175,7 @@ public final class ResourcePackDistributor implements Listener {
 
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     if (stopped || !plugin.isEnabled()) return;
-                    if (previous == null || !previous.sha1.equals(hosted.sha1)) {
+                    if (forceResend || previous == null || !previous.sha1.equals(hosted.sha1)) {
                         for (Player player : Bukkit.getOnlinePlayers()) send(player, hosted, true);
                     }
                     plugin.getLogger().info("Published merged resource pack " + hosted.id
@@ -184,6 +187,9 @@ public final class ResourcePackDistributor implements Listener {
                         "Could not build or publish the merged resource pack: " + lastFailure, exception);
             } finally {
                 refreshing.set(false);
+                if (!stopped && forceRefreshRequested.get()) {
+                    Bukkit.getScheduler().runTask(plugin, this::refreshIfChanged);
+                }
             }
         });
     }
@@ -810,6 +816,7 @@ public final class ResourcePackDistributor implements Listener {
     public void forceRefresh() {
         if (stopped) return;
         lastFingerprint = "";
+        forceRefreshRequested.set(true);
         refreshIfChanged();
     }
 
