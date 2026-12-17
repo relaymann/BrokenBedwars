@@ -508,7 +508,18 @@ public final class ResourcePackDistributor implements Listener {
             Path target = safeTarget(destination, relative);
             if (target == null) return 0;
             Files.createDirectories(target.getParent());
-            if (relative.toLowerCase(java.util.Locale.ROOT).endsWith(".json")
+            if (isShaderSource(relative)) {
+                String shader = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+                String compatible = java.util.regex.Pattern
+                        .compile("(?m)^([\\t ]*)#include(?=[\\t ])")
+                        .matcher(shader)
+                        .replaceAll("$1#moj_import");
+                if (!compatible.equals(shader)) {
+                    plugin.getLogger().info("Converted 26.3 shader include syntax to 26.2 imports in "
+                            + relative);
+                }
+                Files.writeString(target, compatible, StandardCharsets.UTF_8);
+            } else if (relative.toLowerCase(java.util.Locale.ROOT).endsWith(".json")
                     && Files.isRegularFile(target)) {
                 byte[] incoming = stream.readAllBytes();
                 try {
@@ -528,6 +539,13 @@ public final class ResourcePackDistributor implements Listener {
             }
             return 1;
         }
+    }
+
+    private static boolean isShaderSource(String relative) {
+        String normalized = relative.replace('\\', '/').toLowerCase(java.util.Locale.ROOT);
+        if (!normalized.startsWith("assets/") || !normalized.contains("/shaders/")) return false;
+        return normalized.endsWith(".vsh") || normalized.endsWith(".fsh")
+                || normalized.endsWith(".glsl");
     }
 
     private static JsonElement mergeJson(JsonElement existing, JsonElement incoming) {
