@@ -63,6 +63,7 @@ public final class ResourcePackDistributor implements Listener {
     private final Map<UUID, String> lastSentHashes = new HashMap<>();
     private volatile PublishedPack publishedPack;
     private volatile String lastFingerprint = "";
+    private volatile long lastHostVerificationMillis;
     private volatile boolean stopped;
     private BukkitTask rescanTask;
 
@@ -106,7 +107,15 @@ public final class ResourcePackDistributor implements Listener {
             try {
                 List<PackSource> sources = discoverSources();
                 String fingerprint = fingerprint(sources);
-                if (fingerprint.equals(lastFingerprint)) return;
+                if (fingerprint.equals(lastFingerprint)) {
+                    long now = System.currentTimeMillis();
+                    if (now - lastHostVerificationMillis < Duration.ofHours(6).toMillis()) return;
+                    PublishedPack current = publishedPack;
+                    if (current != null && isRemotePackValid(current)) {
+                        lastHostVerificationMillis = now;
+                        return;
+                    }
+                }
 
                 int copied = buildMergedPack(sources);
                 if (copied == 0) {
@@ -128,6 +137,7 @@ public final class ResourcePackDistributor implements Listener {
                 lastFingerprint = fingerprint;
                 PublishedPack previous = publishedPack;
                 publishedPack = hosted;
+                lastHostVerificationMillis = System.currentTimeMillis();
 
                 Bukkit.getScheduler().runTask(plugin, () -> {
                     if (stopped || !plugin.isEnabled()) return;
@@ -542,10 +552,20 @@ public final class ResourcePackDistributor implements Listener {
                 int retries = retryCounts.merge(playerId, 1, Integer::sum);
                 int maximum = Math.max(0, plugin.getConfig().getInt("resource-packs.maximum-retries", 2));
                 if (retries <= maximum) {
-                    Bukkit.getScheduler().runTaskLater(plugin,
-                            () -> send(event.getPlayer(), pack, true),
-                            Math.max(20L, plugin.getConfig().getLong(
+                    worker.execute(() -> {
+                        if (!isRemotePackValid(pack)) {
+                            lastFingerprint = "";
+                            Bukkit.getScheduler().runTask(plugin, this::refreshIfChanged);
+                        } else {
+                            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                                PublishedPack current = publishedPack;
+                                if (current != null && current.id.equals(pack.id)) {
+                                    send(event.getPlayer(), pack, true);
+                                }
+                            }, Math.max(20L, plugin.getConfig().getLong(
                                     "resource-packs.retry-delay-ticks", 200L)));
+                        }
+                    });
                 } else {
                     plugin.getLogger().warning("Resource pack download failed for "
                             + event.getPlayer().getName() + " after " + retries + " attempts.");
