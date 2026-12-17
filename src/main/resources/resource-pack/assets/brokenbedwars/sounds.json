@@ -1,0 +1,10 @@
+{
+  "wet_hands": {
+    "sounds": [
+      {
+        "name": "wet_hands",
+        "stream": true
+      }
+    ]
+  }
+}
