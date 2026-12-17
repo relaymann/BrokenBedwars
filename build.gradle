@@ -16,6 +16,7 @@ dependencies {
     compileOnly 'io.papermc.paper:paper-api:26.2.build.+'
     compileOnly 'com.ticxo.modelengine:ModelEngine:R4.1.0'
     implementation 'org.xerial:sqlite-jdbc:3.51.1.0'
+    implementation 'com.google.code.gson:gson:2.15.0'
 }
 
 java {
@@ -32,6 +33,7 @@ processResources {
 shadowJar {
     archiveClassifier = ''
     relocate 'org.sqlite', 'com.relaymann.brokenbedwars.lib.sqlite'
+    relocate 'com.google.gson', 'com.relaymann.brokenbedwars.lib.gson'
 }
 
 build.dependsOn shadowJar
