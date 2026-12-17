@@ -6,7 +6,7 @@ Broken BedWars is a subtle horror addon for Screaming BedWars. Ordinary BedWars 
 
 **[Download the latest Broken BedWars snapshot (.jar)](https://github.com/relaymann/BrokenBedwars/releases/download/snapshot/BrokenBedwars.jar)**
 
-This is a permanent link. Every successful push build from the `main` branch replaces the `snapshot` release asset, so the URL stays the same while the JAR is updated. Pull-request builds do not replace it. When a new build fails, the last successful snapshot remains available. The build verifies that all 12 custom OGG files are inside the JAR before publishing; a snapshot cannot replace the previous one with an incomplete audio package. The source audio archive is expected at `src/main/resources/audio-assets.zip`.
+This is a permanent link. Every successful push build from the `main` branch replaces the `snapshot` release asset, so the URL stays the same while the JAR is updated. Pull-request builds do not replace it. When a new build fails, the last successful snapshot remains available. The build verifies that all 12 custom OGG files are inside the JAR before publishing; a snapshot cannot replace the previous one with an incomplete audio package. The source audio archive is expected at `src/main/resources/audio-assets/*.b64` (the split Base64 archive parts are reassembled during the build).
 
 [![Build](https://github.com/relaymann/BrokenBedwars/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/relaymann/BrokenBedwars/actions/workflows/build.yml)
 
