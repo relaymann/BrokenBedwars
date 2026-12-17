@@ -1,6 +1,7 @@
 package com.relaymann.brokenbedwars;
 
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
 import org.bukkit.SoundCategory;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -49,8 +50,10 @@ public final class VoiceLineService {
     }
 
     public boolean playAt(Player player, Location soundLocation, String lineKey) {
+        ResourcePackDistributor distributor = plugin.getResourcePackDistributor();
         if (player == null || !player.isOnline() || soundLocation == null
-                || soundLocation.getWorld() == null) return false;
+                || soundLocation.getWorld() == null || distributor == null
+                || !distributor.isPackLoaded(player)) return false;
         String sound = getString("lines", lineKey, null);
         if (sound == null || sound.isBlank()) return false;
 
@@ -74,6 +77,22 @@ public final class VoiceLineService {
             return false;
         }
         lastPlayed.put(cooldownKey, now);
+        return true;
+    }
+
+    public boolean playCustom(Player player, String soundId, SoundCategory category,
+                              float volume, float pitch) {
+        if (player == null || !player.isOnline() || soundId == null || category == null) return false;
+        ResourcePackDistributor distributor = plugin.getResourcePackDistributor();
+        if (distributor == null || !distributor.isPackLoaded(player)) return false;
+        NamespacedKey key = NamespacedKey.fromString(soundId);
+        if (key == null) {
+            plugin.getLogger().warning("Invalid custom sound identifier: " + soundId);
+            return false;
+        }
+        float safeVolume = Float.isFinite(volume) ? Math.max(0.0f, Math.min(4.0f, volume)) : 0.8f;
+        float safePitch = Float.isFinite(pitch) ? Math.max(0.5f, Math.min(2.0f, pitch)) : 1.0f;
+        player.playSound(player.getLocation(), key.toString(), category, safeVolume, safePitch);
         return true;
     }
 
