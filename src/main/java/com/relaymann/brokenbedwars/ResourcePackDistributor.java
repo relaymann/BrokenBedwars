@@ -1,0 +1,613 @@
+package com.relaymann.brokenbedwars;
+
+import net.kyori.adventure.text.Component;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerResourcePackStatusEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileVisitOption;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
+
+public final class ResourcePackDistributor implements Listener {
+    private static final String DEFAULT_UPLOAD_ENDPOINT = "https://mcpacks.dev/api/v1/packs";
+    private static final long RESCAN_INTERVAL_TICKS = 1200L;
+    private static final Pattern JSON_STRING = Pattern.compile("\"([a-zA-Z0-9_]+)\"\\s*:\\s*\"([^\"]*)\"");
+    private final BrokenBedWarsPlugin plugin;
+    private final Path pluginDirectory;
+    private final Path pluginsDirectory;
+    private final Path customPacksDirectory;
+    private final Path outputDirectory;
+    private final Path outputZip;
+    private final Path stateFile;
+    private final ExecutorService worker;
+    private final HttpClient httpClient;
+    private final AtomicBoolean refreshing = new AtomicBoolean();
+    private final Map<UUID, Integer> retryCounts = new HashMap<>();
+    private final Map<UUID, String> lastSentHashes = new HashMap<>();
+    private volatile PublishedPack publishedPack;
+    private volatile String lastFingerprint = "";
+    private volatile boolean stopped;
+    private BukkitTask rescanTask;
+
+    public ResourcePackDistributor(BrokenBedWarsPlugin plugin) {
+        this.plugin = plugin;
+        this.pluginDirectory = plugin.getDataFolder().toPath();
+        this.pluginsDirectory = pluginDirectory.getParent();
+        this.customPacksDirectory = pluginDirectory.resolve("packs");
+        this.outputDirectory = pluginDirectory.resolve("merged-resource-pack");
+        this.outputZip = pluginDirectory.resolve("merged-resource-pack.zip");
+        this.stateFile = pluginDirectory.resolve("resource-pack-host.properties");
+        this.worker = Executors.newSingleThreadExecutor(task -> {
+            Thread thread = new Thread(task, "BrokenBedWars-ResourcePack");
+            thread.setDaemon(true);
+            return thread;
+        });
+        this.httpClient = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(20))
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .version(HttpClient.Version.HTTP_1_1)
+                .build();
+    }
+
+    public void start() {
+        try {
+            Files.createDirectories(customPacksDirectory);
+            Files.createDirectories(pluginDirectory);
+            publishedPack = loadSavedPack();
+        } catch (IOException exception) {
+            plugin.getLogger().severe("Could not initialize resource-pack storage: " + exception.getMessage());
+        }
+        Bukkit.getPluginManager().registerEvents(this, plugin);
+        rescanTask = Bukkit.getScheduler().runTaskTimer(plugin, this::refreshIfChanged, 140L,
+                Math.max(200L, plugin.getConfig().getLong("resource-packs.rescan-interval-ticks",
+                        RESCAN_INTERVAL_TICKS)));
+    }
+
+    private void refreshIfChanged() {
+        if (stopped || !refreshing.compareAndSet(false, true)) return;
+        worker.execute(() -> {
+            try {
+                List<PackSource> sources = discoverSources();
+                String fingerprint = fingerprint(sources);
+                if (fingerprint.equals(lastFingerprint)) return;
+
+                int copied = buildMergedPack(sources);
+                if (copied == 0) {
+                    plugin.getLogger().warning("No resource-pack files were found; no pack was published.");
+                    return;
+                }
+
+                long size = Files.size(outputZip);
+                if (size > 250L * 1024L * 1024L) {
+                    plugin.getLogger().severe("The merged resource pack exceeds the remote host's 250 MB upload limit.");
+                    return;
+                }
+
+                String sha1 = sha1(outputZip);
+                PublishedPack hosted = publish(outputZip, sha1);
+                if (hosted == null) return;
+
+                saveState(hosted);
+                lastFingerprint = fingerprint;
+                PublishedPack previous = publishedPack;
+                publishedPack = hosted;
+
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (stopped || !plugin.isEnabled()) return;
+                    if (previous == null || !previous.sha1.equals(hosted.sha1)) {
+                        for (Player player : Bukkit.getOnlinePlayers()) send(player, hosted, true);
+                    }
+                    plugin.getLogger().info("Published the merged resource pack (" + copied
+                            + " source files, " + size + " bytes).");
+                });
+            } catch (Exception exception) {
+                plugin.getLogger().log(java.util.logging.Level.SEVERE,
+                        "Could not build or publish the merged resource pack.", exception);
+            } finally {
+                refreshing.set(false);
+            }
+        });
+    }
+
+    private List<PackSource> discoverSources() throws IOException {
+        List<PackSource> sources = new ArrayList<>();
+        Set<Path> added = new LinkedHashSet<>();
+
+        Path ownJar = pluginJarOrClassesDirectory();
+        if (ownJar != null) addSource(sources, added, ownJar, SourceType.BUNDLED, "BrokenBedWars");
+
+        List<Path> pluginFolders;
+        try (Stream<Path> folders = Files.list(pluginsDirectory)) {
+            pluginFolders = folders.filter(Files::isDirectory)
+                    .filter(path -> !path.toAbsolutePath().normalize()
+                            .equals(pluginDirectory.toAbsolutePath().normalize()))
+                    .sorted(Comparator.comparing(path -> path.getFileName().toString(),
+                            String.CASE_INSENSITIVE_ORDER)).toList();
+        }
+
+        for (Path folder : pluginFolders) {
+            if (folder.getFileName().toString().equalsIgnoreCase("ModelEngine")) continue;
+            collectPluginSources(folder, sources, added);
+        }
+
+        Path modelEngine = pluginsDirectory.resolve("ModelEngine");
+        if (Files.isDirectory(modelEngine)) {
+            Path modelZip = modelEngine.resolve("resource pack.zip");
+            if (Files.isRegularFile(modelZip)) {
+                addSource(sources, added, modelZip, SourceType.ZIP, "ModelEngine");
+            } else {
+                addSource(sources, added, modelEngine.resolve("resource pack"),
+                        SourceType.DIRECTORY, "ModelEngine");
+            }
+        }
+
+        Path customPacks = customPacksDirectory;
+        if (Files.isDirectory(customPacks)) {
+            try (Stream<Path> entries = Files.list(customPacks)) {
+                for (Path entry : entries.sorted().toList()) {
+                    if (Files.isDirectory(entry) && Files.isRegularFile(entry.resolve("pack.mcmeta"))) {
+                        addSource(sources, added, entry, SourceType.DIRECTORY, "BrokenBedWars packs");
+                    } else if (Files.isRegularFile(entry) && entry.getFileName().toString()
+                            .toLowerCase(java.util.Locale.ROOT).endsWith(".zip")) {
+                        if (zipHasPackMetadata(entry)) {
+                            addSource(sources, added, entry, SourceType.ZIP, "BrokenBedWars packs");
+                        }
+                    }
+                }
+            }
+        }
+        return sources;
+    }
+
+    private void collectPluginSources(Path folder, List<PackSource> sources, Set<Path> added)
+            throws IOException {
+        String[] directoryNames = {"resource pack", "resource-pack", "resourcepack"};
+        for (String name : directoryNames) {
+            Path candidate = folder.resolve(name);
+            if (Files.isDirectory(candidate)) {
+                addSource(sources, added, candidate, SourceType.DIRECTORY,
+                        folder.getFileName().toString());
+            }
+        }
+
+        String[] zipNames = {
+                "resource pack.zip", "resource-pack.zip", "resourcepack.zip",
+                "pack.zip", "pack/pack.zip", "output/generated.zip", "output/pack.zip",
+                "build.zip", "generated.zip"
+        };
+        for (String name : zipNames) {
+            Path candidate = folder.resolve(name);
+            if (Files.isRegularFile(candidate) && (name.toLowerCase(java.util.Locale.ROOT).contains("pack")
+                    || zipHasPackMetadata(candidate))) {
+                addSource(sources, added, candidate, SourceType.ZIP,
+                        folder.getFileName().toString());
+            }
+        }
+
+        try (Stream<Path> paths = Files.walk(folder, 3)) {
+            for (Path candidate : paths.sorted().toList()) {
+                if (candidate.equals(folder)) continue;
+                if (Files.isDirectory(candidate)
+                        && Files.isRegularFile(candidate.resolve("pack.mcmeta"))) {
+                    addSource(sources, added, candidate, SourceType.DIRECTORY,
+                            folder.getFileName().toString());
+                } else if (Files.isRegularFile(candidate)
+                        && candidate.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".zip")
+                        && (candidate.getFileName().toString().toLowerCase(java.util.Locale.ROOT).contains("pack")
+                        || zipHasPackMetadata(candidate))) {
+                    addSource(sources, added, candidate, SourceType.ZIP,
+                            folder.getFileName().toString());
+                }
+            }
+        }
+    }
+
+    private void addSource(List<PackSource> sources, Set<Path> added, Path source,
+                           SourceType type, String label) throws IOException {
+        Path normalized = source.toAbsolutePath().normalize();
+        if (!Files.exists(normalized) || !added.add(normalized)) return;
+        if (type == SourceType.DIRECTORY && !Files.isDirectory(normalized)) return;
+        if (type == SourceType.ZIP && !Files.isRegularFile(normalized)) return;
+        if (type == SourceType.BUNDLED && !Files.exists(normalized)) return;
+        sources.add(new PackSource(normalized, type, label));
+    }
+
+    private boolean zipHasPackMetadata(Path zipPath) {
+        try (ZipFile zip = new ZipFile(zipPath.toFile())) {
+            return zip.getEntry("pack.mcmeta") != null;
+        } catch (IOException exception) {
+            return false;
+        }
+    }
+
+    private Path pluginJarOrClassesDirectory() {
+        try {
+            return Path.of(plugin.getClass().getProtectionDomain().getCodeSource()
+                    .getLocation().toURI()).toAbsolutePath().normalize();
+        } catch (Exception exception) {
+            return null;
+        }
+    }
+
+    private String fingerprint(List<PackSource> sources) throws IOException {
+        StringBuilder value = new StringBuilder();
+        for (PackSource source : sources) {
+            value.append(source.path).append('|').append(source.type).append('|');
+            if (source.type == SourceType.DIRECTORY) {
+                try (Stream<Path> files = Files.walk(source.path)) {
+                    for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
+                        value.append(source.path.relativize(file)).append(':')
+                                .append(Files.size(file)).append(':')
+                                .append(Files.getLastModifiedTime(file).toMillis()).append(';');
+                    }
+                }
+            } else if (source.type == SourceType.BUNDLED && Files.isDirectory(source.path)) {
+                Path bundled = source.path.resolve("resource-pack");
+                if (Files.isDirectory(bundled)) {
+                    try (Stream<Path> files = Files.walk(bundled)) {
+                        for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
+                            value.append(bundled.relativize(file)).append(':')
+                                    .append(Files.size(file)).append(':')
+                                    .append(Files.getLastModifiedTime(file).toMillis()).append(';');
+                        }
+                    }
+                }
+            } else if (source.type == SourceType.BUNDLED) {
+                value.append(Files.size(source.path)).append(':')
+                        .append(Files.getLastModifiedTime(source.path).toMillis());
+            } else {
+                value.append(Files.size(source.path)).append(':')
+                        .append(Files.getLastModifiedTime(source.path).toMillis());
+            }
+        }
+        return sha1(value.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private int buildMergedPack(List<PackSource> sources) throws IOException {
+        deleteTree(outputDirectory);
+        Files.createDirectories(outputDirectory);
+        int copied = 0;
+        for (PackSource source : sources) {
+            copied += switch (source.type) {
+                case BUNDLED -> copyBundled(source.path, outputDirectory);
+                case DIRECTORY -> copyDirectory(source.path, outputDirectory);
+                case ZIP -> copyZip(source.path, outputDirectory);
+            };
+        }
+
+        int format = Math.max(1, plugin.getConfig().getInt("resource-packs.pack-format", 88));
+        String description = plugin.getConfig().getString("resource-packs.description",
+                "Broken BedWars resources");
+        String safeDescription = description == null ? "Broken BedWars resources"
+                : description.replace("\\", "\\\\").replace("\"", "\\\"");
+        String metadata = "{\"pack\":{\"description\":\"" + safeDescription
+                + "\",\"min_format\":[" + format + ",0],\"max_format\":" + format + "}}\n";
+        Files.writeString(outputDirectory.resolve("pack.mcmeta"), metadata, StandardCharsets.UTF_8);
+        zipDirectory(outputDirectory, outputZip);
+        return copied;
+    }
+
+    private int copyBundled(Path source, Path destination) throws IOException {
+        if (Files.isDirectory(source)) {
+            return copyDirectory(source.resolve("resource-pack"), destination);
+        }
+        int copied = 0;
+        try (JarFile jar = new JarFile(source.toFile())) {
+            var entries = jar.entries();
+            while (entries.hasMoreElements()) {
+                JarEntry entry = entries.nextElement();
+                if (entry.isDirectory() || !entry.getName().startsWith("resource-pack/")) continue;
+                String relative = entry.getName().substring("resource-pack/".length());
+                copied += copyEntry(jar.getInputStream(entry), relative, destination);
+            }
+        }
+        return copied;
+    }
+
+    private int copyDirectory(Path source, Path destination) throws IOException {
+        if (!Files.isDirectory(source)) return 0;
+        int copied = 0;
+        try (Stream<Path> files = Files.walk(source)) {
+            for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
+                if (Files.isSymbolicLink(file)) continue;
+                String relative = source.relativize(file).toString().replace('\\', '/');
+                if (relative.equalsIgnoreCase("pack.mcmeta")) continue;
+                Path target = safeTarget(destination, relative);
+                if (target == null) continue;
+                Files.createDirectories(target.getParent());
+                Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING);
+                copied++;
+            }
+        }
+        return copied;
+    }
+
+    private int copyZip(Path source, Path destination) throws IOException {
+        int copied = 0;
+        try (ZipFile zip = new ZipFile(source.toFile())) {
+            var entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                if (entry.isDirectory() || entry.getName().equalsIgnoreCase("pack.mcmeta")) continue;
+                copied += copyEntry(zip.getInputStream(entry), entry.getName(), destination);
+            }
+        }
+        return copied;
+    }
+
+    private int copyEntry(InputStream input, String relative, Path destination) throws IOException {
+        try (InputStream stream = input) {
+            if (relative.equalsIgnoreCase("pack.mcmeta")) return 0;
+            Path target = safeTarget(destination, relative);
+            if (target == null) return 0;
+            Files.createDirectories(target.getParent());
+            Files.copy(stream, target, StandardCopyOption.REPLACE_EXISTING);
+            return 1;
+        }
+    }
+
+    private Path safeTarget(Path destination, String relative) {
+        try {
+            Path parsed = Path.of(relative).normalize();
+            if (parsed.isAbsolute() || parsed.startsWith("..")) return null;
+            Path target = destination.resolve(parsed).normalize();
+            return target.startsWith(destination) ? target : null;
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    private void zipDirectory(Path directory, Path zipPath) throws IOException {
+        Files.createDirectories(zipPath.getParent());
+        Path temporary = zipPath.resolveSibling(zipPath.getFileName() + ".tmp");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(temporary));
+             Stream<Path> files = Files.walk(directory)) {
+            for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
+                String relative = directory.relativize(file).toString().replace('\\', '/');
+                zip.putNextEntry(new ZipEntry(relative));
+                Files.copy(file, zip);
+                zip.closeEntry();
+            }
+        }
+        Files.move(temporary, zipPath, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private PublishedPack publish(Path zipPath, String sha1) throws IOException, InterruptedException {
+        PublishedPack cached = loadSavedPack();
+        if (cached != null && cached.sha1.equals(sha1) && isRemotePackValid(cached)) {
+            return cached;
+        }
+
+        String endpoint = plugin.getConfig().getString("resource-packs.upload-endpoint",
+                DEFAULT_UPLOAD_ENDPOINT);
+        if (endpoint == null || endpoint.isBlank()) endpoint = DEFAULT_UPLOAD_ENDPOINT;
+        String boundary = "----BrokenBedWars" + UUID.randomUUID().toString().replace("-", "");
+        byte[] header = ("--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"file\"; filename=\"broken-bedwars.zip\"\r\n"
+                + "Content-Type: application/zip\r\n\r\n").getBytes(StandardCharsets.UTF_8);
+        byte[] footer = ("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8);
+        HttpRequest.BodyPublisher body = HttpRequest.BodyPublishers.concat(
+                HttpRequest.BodyPublishers.ofByteArray(header),
+                HttpRequest.BodyPublishers.ofFile(zipPath),
+                HttpRequest.BodyPublishers.ofByteArray(footer));
+        HttpRequest request = HttpRequest.newBuilder(URI.create(endpoint))
+                .timeout(Duration.ofMinutes(3))
+                .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                .POST(body)
+                .build();
+        HttpResponse<String> response = httpClient.send(request,
+                HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (response.statusCode() != 201) {
+            throw new IOException("Resource-pack host returned HTTP " + response.statusCode()
+                    + ": " + response.body());
+        }
+
+        Map<String, String> fields = jsonFields(response.body());
+        String uuidValue = fields.get("uuid");
+        String downloadUrl = fields.get("download_url");
+        String remoteSha1 = fields.get("sha1");
+        if (uuidValue == null || downloadUrl == null || remoteSha1 == null
+                || !remoteSha1.equalsIgnoreCase(sha1)) {
+            throw new IOException("Resource-pack host returned an incomplete or mismatched response.");
+        }
+        return new PublishedPack(UUID.fromString(uuidValue), downloadUrl, sha1);
+    }
+
+    private boolean isRemotePackValid(PublishedPack pack) {
+        try {
+            String endpoint = plugin.getConfig().getString("resource-packs.upload-endpoint",
+                    DEFAULT_UPLOAD_ENDPOINT);
+            if (endpoint == null || endpoint.isBlank()) endpoint = DEFAULT_UPLOAD_ENDPOINT;
+            int slash = endpoint.lastIndexOf('/');
+            String base = slash < 0 ? endpoint : endpoint.substring(0, slash);
+            HttpRequest request = HttpRequest.newBuilder(URI.create(base + "/" + pack.id))
+                    .timeout(Duration.ofSeconds(20)).GET().build();
+            HttpResponse<String> response = httpClient.send(request,
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (response.statusCode() != 200) return false;
+            return pack.sha1.equalsIgnoreCase(jsonFields(response.body()).get("sha1"));
+        } catch (Exception exception) {
+            return false;
+        }
+    }
+
+    private PublishedPack loadSavedPack() throws IOException {
+        if (!Files.isRegularFile(stateFile)) return null;
+        Properties properties = new Properties();
+        try (InputStream input = Files.newInputStream(stateFile)) {
+            properties.load(input);
+        }
+        String id = properties.getProperty("id");
+        String url = properties.getProperty("url");
+        String sha1 = properties.getProperty("sha1");
+        if (id == null || url == null || sha1 == null || !sha1.matches("[a-fA-F0-9]{40}")) return null;
+        try {
+            return new PublishedPack(UUID.fromString(id), url, sha1.toLowerCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
+    }
+
+    private void saveState(PublishedPack pack) throws IOException {
+        Properties properties = new Properties();
+        properties.setProperty("id", pack.id.toString());
+        properties.setProperty("url", pack.url);
+        properties.setProperty("sha1", pack.sha1);
+        Path temporary = stateFile.resolveSibling(stateFile.getFileName() + ".tmp");
+        try (var output = Files.newOutputStream(temporary)) {
+            properties.store(output, null);
+        }
+        Files.move(temporary, stateFile, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private void send(Player player, PublishedPack pack, boolean changed) {
+        if (player == null || !player.isOnline()) return;
+        String previous = lastSentHashes.get(player.getUniqueId());
+        if (!changed && pack.sha1.equals(previous)) return;
+        try {
+            byte[] hash = HexFormat.of().parseHex(pack.sha1);
+            boolean required = plugin.getConfig().getBoolean("resource-packs.required", false);
+            player.setResourcePack(pack.id, pack.url, hash,
+                    plugin.getConfig().getString("resource-packs.prompt", "Broken BedWars resources"),
+                    required);
+            lastSentHashes.put(player.getUniqueId(), pack.sha1);
+            retryCounts.remove(player.getUniqueId());
+        } catch (IllegalArgumentException exception) {
+            plugin.getLogger().warning("Could not send the resource pack to " + player.getName()
+                    + ": " + exception.getMessage());
+        }
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            PublishedPack pack = publishedPack;
+            if (pack != null) send(event.getPlayer(), pack, true);
+        }, Math.max(1L, plugin.getConfig().getLong("resource-packs.join-delay-ticks", 1L)));
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        UUID playerId = event.getPlayer().getUniqueId();
+        retryCounts.remove(playerId);
+        lastSentHashes.remove(playerId);
+    }
+
+    @EventHandler
+    public void onPackStatus(PlayerResourcePackStatusEvent event) {
+        PublishedPack pack = publishedPack;
+        if (pack == null || !pack.id.equals(event.getID())) return;
+        UUID playerId = event.getPlayer().getUniqueId();
+        switch (event.getStatus()) {
+            case SUCCESSFULLY_LOADED -> retryCounts.remove(playerId);
+            case FAILED_DOWNLOAD, INVALID_URL -> {
+                int retries = retryCounts.merge(playerId, 1, Integer::sum);
+                int maximum = Math.max(0, plugin.getConfig().getInt("resource-packs.maximum-retries", 2));
+                if (retries <= maximum) {
+                    Bukkit.getScheduler().runTaskLater(plugin,
+                            () -> send(event.getPlayer(), pack, true),
+                            Math.max(20L, plugin.getConfig().getLong(
+                                    "resource-packs.retry-delay-ticks", 200L)));
+                } else {
+                    plugin.getLogger().warning("Resource pack download failed for "
+                            + event.getPlayer().getName() + " after " + retries + " attempts.");
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    public void stop() {
+        stopped = true;
+        if (rescanTask != null) rescanTask.cancel();
+        worker.shutdownNow();
+        retryCounts.clear();
+        lastSentHashes.clear();
+    }
+
+    private static Map<String, String> jsonFields(String json) {
+        Map<String, String> fields = new HashMap<>();
+        Matcher matcher = JSON_STRING.matcher(json);
+        while (matcher.find()) fields.put(matcher.group(1), matcher.group(2));
+        return fields;
+    }
+
+    private static String sha1(Path path) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-1");
+        try (InputStream input = Files.newInputStream(path)) {
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = input.read(buffer)) != -1) digest.update(buffer, 0, read);
+        }
+        return HexFormat.of().formatHex(digest.digest());
+    }
+
+    private static String sha1(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(bytes));
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    private static void deleteTree(Path directory) throws IOException {
+        if (!Files.exists(directory)) return;
+        try (Stream<Path> paths = Files.walk(directory)) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(path);
+        }
+    }
+
+    private enum SourceType {
+        BUNDLED,
+        DIRECTORY,
+        ZIP
+    }
+
+    private record PackSource(Path path, SourceType type, String label) {
+    }
+
+    private record PublishedPack(UUID id, String url, String sha1) {
+    }
+}
