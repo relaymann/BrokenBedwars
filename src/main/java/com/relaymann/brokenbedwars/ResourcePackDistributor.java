@@ -11,8 +11,6 @@ import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -20,7 +18,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.FileVisitOption;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -29,7 +26,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -507,11 +503,11 @@ public final class ResourcePackDistributor implements Listener {
         String previous = lastSentHashes.get(player.getUniqueId());
         if (!changed && pack.sha1.equals(previous)) return;
         try {
-            byte[] hash = HexFormat.of().parseHex(pack.sha1);
             boolean required = plugin.getConfig().getBoolean("resource-packs.required", false);
-            player.setResourcePack(pack.id, pack.url, hash,
-                    plugin.getConfig().getString("resource-packs.prompt", "Broken BedWars resources"),
-                    required);
+            String prompt = plugin.getConfig().getString("resource-packs.prompt",
+                    "Broken BedWars resources");
+            player.setResourcePack(pack.id, pack.url, pack.sha1,
+                    Component.text(prompt == null ? "Broken BedWars resources" : prompt), required);
             lastSentHashes.put(player.getUniqueId(), pack.sha1);
             if (!pack.sha1.equals(previous)) retryCounts.remove(player.getUniqueId());
         } catch (IllegalArgumentException exception) {
