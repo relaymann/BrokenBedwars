@@ -1,0 +1,127 @@
+package com.relaymann.brokenbedwars;
+
+import org.bukkit.Location;
+import org.bukkit.SoundCategory;
+import org.bukkit.entity.Player;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+public final class PhaseMusicController {
+    private static final String SOUND_ID = "brokenbedwars:wet_hands";
+    private final BrokenBedWarsPlugin plugin;
+    private final Map<String, Session> sessions = new HashMap<>();
+
+    public PhaseMusicController(BrokenBedWarsPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    public void start(String arena, MatchProfile profile, List<Player> participants) {
+        stop(arena);
+        if (profile.phase() != AnomalyPhase.DISTURBED
+                || !plugin.getConfig().getBoolean("music.disturbed.enabled", true)) {
+            return;
+        }
+
+        double configuredVolume = plugin.getConfig().getDouble("music.disturbed.volume", 0.55);
+        if (!Double.isFinite(configuredVolume)) configuredVolume = 0.55;
+        float volume = (float) Math.max(0.0, Math.min(1.0, configuredVolume));
+        long loopInterval = Math.max(20L,
+                plugin.getConfig().getLong("music.disturbed.loop-interval-ticks", 4110L));
+
+        Session session = new Session(arena, participants, volume, loopInterval);
+        sessions.put(arena, session);
+        session.syncTask = plugin.getServer().getScheduler().runTaskTimer(
+                plugin, () -> synchronize(session), 1L, 20L);
+        synchronize(session);
+    }
+
+    private void synchronize(Session session) {
+        if (sessions.get(session.arena) != session) {
+            stopSession(session);
+            return;
+        }
+
+        Set<UUID> connected = new HashSet<>();
+        for (Player player : new ArrayList<>(session.participants)) {
+            if (player == null || !player.isOnline()) continue;
+            UUID playerId = player.getUniqueId();
+            connected.add(playerId);
+            if (session.loopTasks.containsKey(playerId)) continue;
+
+            play(player, session.volume);
+            BukkitTask loop = plugin.getServer().getScheduler().runTaskTimer(
+                    plugin, () -> {
+                        if (sessions.get(session.arena) != session
+                                || !player.isOnline()
+                                || session.participants.stream().noneMatch(
+                                        participant -> participant != null
+                                                && participant.getUniqueId().equals(playerId)
+                                                && participant.isOnline())) {
+                            stopPlayer(session, playerId);
+                            return;
+                        }
+                        play(player, session.volume);
+                    }, session.loopInterval, session.loopInterval);
+            session.loopTasks.put(playerId, loop);
+            session.players.put(playerId, player);
+        }
+
+        for (UUID playerId : new ArrayList<>(session.loopTasks.keySet())) {
+            if (!connected.contains(playerId)) stopPlayer(session, playerId);
+        }
+    }
+
+    private static void play(Player player, float volume) {
+        Location location = player.getLocation();
+        player.playSound(location, SOUND_ID, SoundCategory.MUSIC, volume, 1.0f);
+    }
+
+    private void stopPlayer(Session session, UUID playerId) {
+        BukkitTask loop = session.loopTasks.remove(playerId);
+        if (loop != null) loop.cancel();
+        Player player = session.players.remove(playerId);
+        if (player != null && player.isOnline()) {
+            player.stopSound(SOUND_ID, SoundCategory.MUSIC);
+        }
+    }
+
+    public void stop(String arena) {
+        Session session = sessions.remove(arena);
+        if (session != null) stopSession(session);
+    }
+
+    private void stopSession(Session session) {
+        if (session.syncTask != null) session.syncTask.cancel();
+        for (UUID playerId : new ArrayList<>(session.loopTasks.keySet())) {
+            stopPlayer(session, playerId);
+        }
+    }
+
+    public void stopAll() {
+        for (String arena : new ArrayList<>(sessions.keySet())) stop(arena);
+    }
+
+    private static final class Session {
+        private final String arena;
+        private final List<Player> participants;
+        private final float volume;
+        private final long loopInterval;
+        private final Map<UUID, BukkitTask> loopTasks = new HashMap<>();
+        private final Map<UUID, Player> players = new HashMap<>();
+        private BukkitTask syncTask;
+
+        private Session(String arena, List<Player> participants, float volume, long loopInterval) {
+            this.arena = arena;
+            this.participants = participants;
+            this.volume = volume;
+            this.loopInterval = loopInterval;
+        }
+    }
+}
