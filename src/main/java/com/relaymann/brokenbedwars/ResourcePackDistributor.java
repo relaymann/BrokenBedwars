@@ -124,7 +124,8 @@ public final class ResourcePackDistributor implements Listener {
         Bukkit.getPluginManager().registerEvents(this, plugin);
         plugin.getLogger().info("Resource-pack delivery is enabled. Initial pack build starts shortly.");
         rescanTask = Bukkit.getScheduler().runTaskTimer(plugin, this::refreshIfChanged, 160L,
-                Math.max(100L, plugin.getConfig().getLong("resource-packs.rescan-interval-ticks", 200L)));
+                Math.max(100L, Math.min(200L,
+                        plugin.getConfig().getLong("resource-packs.rescan-interval-ticks", 200L))));
     }
 
     private void refreshIfChanged() {
@@ -687,7 +688,7 @@ public final class ResourcePackDistributor implements Listener {
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             PublishedPack pack = publishedPack;
             if (pack != null) send(event.getPlayer(), pack, true);
-        }, Math.max(1L, plugin.getConfig().getLong("resource-packs.join-delay-ticks", 40L)));
+        }, Math.max(20L, plugin.getConfig().getLong("resource-packs.join-delay-ticks", 40L)));
     }
 
     @EventHandler
