@@ -203,6 +203,10 @@ public final class BedWarsLifecycleBridge {
     }
 
 
+    public void onResourcePackLoaded(Player player) {
+        phaseMusicController.onResourcePackLoaded(player);
+    }
+
     public boolean isPlayerInBrokenMatch(java.util.UUID playerId) {
         for (Map.Entry<String, MatchProfile> entry : activeProfiles.entrySet()) {
             if (entry.getValue().phase() != AnomalyPhase.BROKEN) continue;
