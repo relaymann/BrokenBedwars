@@ -48,9 +48,50 @@ public final class BrokenBedWarsCommand implements CommandExecutor, TabCompleter
                 sender.sendMessage(ChatColor.RED + "This command can only be used by a player.");
                 return true;
             }
-            boolean played = plugin.getVoiceLineService().play(player, args[1]);
-            sender.sendMessage(played ? ChatColor.GREEN + "Voice line played."
-                    : ChatColor.RED + "Unknown, unavailable, or cooling down: " + args[1]);
+
+            ResourcePackDistributor distributor = plugin.getResourcePackDistributor();
+            if (args[1].equalsIgnoreCase("status")) {
+                String status = distributor == null ? "UNAVAILABLE"
+                        : distributor.getPlayerPackStatus(player);
+                boolean loaded = distributor != null && distributor.isPackLoaded(player);
+                sender.sendMessage(ChatColor.GRAY + "Broken BedWars resource pack: "
+                        + (loaded ? ChatColor.GREEN + "LOADED" : ChatColor.RED + status));
+                sender.sendMessage(ChatColor.GRAY + "Custom voice and music files are "
+                        + (loaded ? ChatColor.GREEN + "ready." : ChatColor.RED + "not available to your client yet."));
+                return true;
+            }
+
+            if (distributor == null || !distributor.isPackLoaded(player)) {
+                String status = distributor == null ? "UNAVAILABLE"
+                        : distributor.getPlayerPackStatus(player);
+                boolean resent = distributor != null && distributor.resend(player);
+                sender.sendMessage(ChatColor.RED + "Sound test not sent: your client has not loaded "
+                        + "the Broken BedWars resource pack (status: " + status + "). "
+                        + (resent ? "A fresh pack request was sent; accept it and run the test again."
+                        : "The resource pack has not been published yet. Check the server log."));
+                return true;
+            }
+
+            String musicSound = switch (args[1].toLowerCase(java.util.Locale.ROOT)) {
+                case "music.disturbed" -> "brokenbedwars:wet_hands";
+                case "music.corrupted" -> "brokenbedwars:hoggstrom_corrupted";
+                case "music.broken" -> "brokenbedwars:minecraft_corrupted";
+                default -> null;
+            };
+            if (musicSound != null) {
+                String musicPath = "music." + args[1].substring("music.".length()).toLowerCase(java.util.Locale.ROOT);
+                float volume = (float) Math.max(0.0, Math.min(1.0,
+                        plugin.getConfig().getDouble(musicPath + ".volume", 0.55)));
+                boolean sent = plugin.getVoiceLineService().playCustom(
+                        player, musicSound, org.bukkit.SoundCategory.MUSIC, volume, 1.0f);
+                sender.sendMessage(sent ? ChatColor.GREEN + "Music test packet sent: " + args[1]
+                        : ChatColor.RED + "Music test could not be sent: " + args[1]);
+                return true;
+            }
+
+            boolean sent = plugin.getVoiceLineService().play(player, args[1]);
+            sender.sendMessage(sent ? ChatColor.GREEN + "Voice test packet sent: " + args[1]
+                    : ChatColor.RED + "Voice test not sent. Check the sound key or its cooldown: " + args[1]);
             return true;
         }
         if (args.length == 0 || args[0].equalsIgnoreCase("status")) {
@@ -90,10 +131,11 @@ public final class BrokenBedWarsCommand implements CommandExecutor, TabCompleter
         if (!sender.hasPermission("brokenbedwars.admin")) return List.of();
         if (args.length == 1) return List.of("status", "reload", "soundtest", "instability");
         if (args.length == 2 && args[0].equalsIgnoreCase("soundtest")) return List.of(
-                "npc.hello", "npc.are_you_there", "npc.can_you_hear_me", "npc.help",
+                "status", "npc.hello", "npc.are_you_there", "npc.can_you_hear_me", "npc.help",
                 "npc.why_are_you_still_playing", "phases.disturbed.dont_turn_around",
                 "phases.corrupted.its_not_over", "phases.broken.stop",
-                "phases.broken.i_can_see_you", "phases.broken.you_shouldnt_be_here");
+                "phases.broken.i_can_see_you", "phases.broken.you_shouldnt_be_here",
+                "music.disturbed", "music.corrupted", "music.broken");
         if (args.length == 2 && args[0].equalsIgnoreCase("instability")) return List.of("0", "0.1", "1", "5");
         return List.of();
     }
