@@ -32,7 +32,6 @@ processResources {
 
 shadowJar {
     archiveClassifier = ''
-    relocate 'org.sqlite', 'com.relaymann.brokenbedwars.lib.sqlite'
     relocate 'com.google.gson', 'com.relaymann.brokenbedwars.lib.gson'
 }
 
