@@ -9,6 +9,7 @@ import org.bukkit.plugin.Plugin;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.net.URISyntaxException;
@@ -20,6 +21,9 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 public final class ModelEngineBridge {
     private static final String RESOURCE_PREFIX = "models/";
@@ -81,7 +85,55 @@ public final class ModelEngineBridge {
             } else {
                 plugin.getLogger().severe("Bundled models were copied, but ModelEngine did not accept 'meg reload models'.");
             }
+            Bukkit.getScheduler().runTaskLater(plugin,
+                    () -> installBundledResourcePackAssets(modelEngine), 100L);
         });
+    }
+
+    private void installBundledResourcePackAssets(Plugin modelEngine) {
+        Path destination = modelEngine.getDataFolder().toPath().resolve("resource pack");
+        Path zipPath = modelEngine.getDataFolder().toPath().resolve("resource pack.zip");
+        int copied = 0;
+
+        try {
+            Files.createDirectories(destination);
+            Path jarPath = Path.of(plugin.getClass().getProtectionDomain()
+                    .getCodeSource().getLocation().toURI());
+            try (JarFile jar = new JarFile(jarPath.toFile())) {
+                Enumeration<JarEntry> entries = jar.entries();
+                while (entries.hasMoreElements()) {
+                    JarEntry entry = entries.nextElement();
+                    if (entry.isDirectory() || !entry.getName().startsWith("resource-pack/")) continue;
+                    String relative = entry.getName().substring("resource-pack/".length());
+                    Path target = destination.resolve(relative).normalize();
+                    if (!target.startsWith(destination) || relative.isBlank()) continue;
+                    Files.createDirectories(target.getParent());
+                    try (InputStream input = jar.getInputStream(entry)) {
+                        Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                    copied++;
+                }
+            }
+
+            if (copied == 0) return;
+            Path temporaryZip = zipPath.resolveSibling("resource pack.zip.tmp");
+            try (Stream<Path> paths = Files.walk(destination);
+                 OutputStream fileOutput = Files.newOutputStream(temporaryZip);
+                 ZipOutputStream zipOutput = new ZipOutputStream(fileOutput)) {
+                for (Path source : paths.filter(Files::isRegularFile).sorted().toList()) {
+                    String name = destination.relativize(source).toString()
+                            .replace('\\\\', '/');
+                    zipOutput.putNextEntry(new ZipEntry(name));
+                    Files.copy(source, zipOutput);
+                    zipOutput.closeEntry();
+                }
+            }
+            Files.move(temporaryZip, zipPath, StandardCopyOption.REPLACE_EXISTING);
+            plugin.getLogger().info("Merged " + copied + " Broken BedWars resource-pack asset(s) into ModelEngine's generated pack.");
+        } catch (IOException | URISyntaxException exception) {
+            plugin.getLogger().severe("Could not merge Broken BedWars resource-pack assets: "
+                    + exception.getMessage());
+        }
     }
 
     public boolean applyModel(Entity entity, String modelId) {
