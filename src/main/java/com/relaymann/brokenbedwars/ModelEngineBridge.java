@@ -3,7 +3,6 @@ package com.relaymann.brokenbedwars;
 import com.ticxo.modelengine.api.ModelEngineAPI;
 import com.ticxo.modelengine.api.model.ActiveModel;
 import com.ticxo.modelengine.api.model.ModeledEntity;
-import com.ticxo.modelengine.api.model.ModelBlueprint;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
 import org.bukkit.plugin.Plugin;
@@ -109,7 +108,7 @@ public final class ModelEngineBridge {
         List<String> missing = new ArrayList<>();
         for (String modelId : REQUIRED_MODELS) {
             try {
-                ModelBlueprint blueprint = ModelEngineAPI.getBlueprint(modelId);
+                var blueprint = ModelEngineAPI.getBlueprint(modelId);
                 if (blueprint == null) {
                     missing.add(modelId);
                 } else {
