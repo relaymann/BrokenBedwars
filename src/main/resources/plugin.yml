@@ -10,6 +10,10 @@ softdepend: [Geyser-Spigot, floodgate]
 commands:
   phase:
     description: Show the current or upcoming anomaly phase for each arena
+  setphase:
+    description: Set the anomaly phase or force the Ending for the next match
+    usage: /setphase <normal|unusual|disturbed|corrupted|broken|ending>
+    permission: brokenbedwars.admin
   brokenbedwars:
     description: Broken BedWars administration
     permission: brokenbedwars.admin
