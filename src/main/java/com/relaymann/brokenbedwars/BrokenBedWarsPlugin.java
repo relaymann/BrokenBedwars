@@ -16,6 +16,7 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
     private ModelEngineBridge modelEngineBridge;
     private ResourcePackDistributor resourcePackDistributor;
     private DiagnosticRecorder diagnosticRecorder;
+    private ManualEntitySpawner manualEntitySpawner;
     private long sessionStartedAt;
 
     @Override
@@ -48,6 +49,8 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
         if (!isEnabled()) return;
         resourcePackDistributor = new ResourcePackDistributor(this);
         resourcePackDistributor.start();
+        manualEntitySpawner = new ManualEntitySpawner(this);
+        if (getCommand("bwspawn") != null) getCommand("bwspawn").setExecutor(manualEntitySpawner);
         BrokenBedWarsCommand command = new BrokenBedWarsCommand(this);
         if (getCommand("brokenbedwars") != null) {
             getCommand("brokenbedwars").setExecutor(command);
@@ -65,6 +68,7 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (manualEntitySpawner != null) manualEntitySpawner.stopAll();
         if (lifecycleBridge != null) lifecycleBridge.stop();
         if (endingPresentation != null) endingPresentation.stop();
         if (resourcePackDistributor != null) resourcePackDistributor.stop();
