@@ -50,7 +50,12 @@ public final class PostMatchDirector {
     }
 
     public void onMatchConcluded(MatchProfile profile, java.util.List<java.util.UUID> participants) {
-        if (shouldTriggerEnding(profile)) {
+        onMatchConcluded(profile, participants, false);
+    }
+
+    public void onMatchConcluded(MatchProfile profile, java.util.List<java.util.UUID> participants,
+                                 boolean forceEnding) {
+        if (forceEnding || shouldTriggerEnding(profile)) {
             plugin.getEndingPresentation().queue(profile, participants);
         }
     }
