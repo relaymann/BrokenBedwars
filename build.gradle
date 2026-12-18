@@ -120,7 +120,74 @@ tasks.register('verifyBundledAudio') {
     }
 }
 
+
+tasks.register('verifyBundledModels') {
+    group = 'verification'
+    description = 'Validates the bundled Blockbench blueprints before packaging.'
+
+    doLast {
+        def parser = new groovy.json.JsonSlurper()
+        def required = [
+            'null': file('src/main/resources/models/null.bbmodel'),
+            'the_broken_end': file('src/main/resources/models/the_broken_end.bbmodel')
+        ]
+
+        required.each { modelId, modelFile ->
+            if (!modelFile.isFile()) {
+                throw new GradleException("Missing bundled ModelEngine blueprint: ${modelFile}")
+            }
+
+            def model
+            try {
+                model = parser.parse(modelFile)
+            } catch (Exception exception) {
+                throw new GradleException("Invalid Blockbench JSON in ${modelFile.name}", exception)
+            }
+
+            if (model.model_identifier?.toString() != modelId) {
+                throw new GradleException("${modelFile.name} must use model_identifier '${modelId}'.")
+            }
+            if (model.meta?.box_uv != false) {
+                throw new GradleException("${modelFile.name} must use per-face UVs (meta.box_uv=false) for ModelEngine.")
+            }
+            if (!(model.elements instanceof List) || model.elements.isEmpty()) {
+                throw new GradleException("${modelFile.name} contains no model geometry.")
+            }
+            if (!(model.textures instanceof List) || model.textures.isEmpty()) {
+                throw new GradleException("${modelFile.name} contains no embedded texture.")
+            }
+
+            model.textures.each { texture ->
+                def source = texture.source?.toString() ?: ''
+                if (!source.startsWith('data:image/') || !source.contains(';base64,')) {
+                    throw new GradleException("${modelFile.name} has a texture that is not embedded as base64.")
+                }
+                try {
+                    java.util.Base64.decoder.decode(source.substring(source.indexOf(';base64,') + 8))
+                } catch (IllegalArgumentException exception) {
+                    throw new GradleException("${modelFile.name} contains invalid embedded texture data.", exception)
+                }
+            }
+
+            model.elements.each { element ->
+                (element.faces ?: [:]).each { faceName, face ->
+                    if (!(face.uv instanceof List) || face.uv.size() != 4) {
+                        throw new GradleException("${modelFile.name} has a face without valid per-face UV coordinates.")
+                    }
+                    if (!(face.texture instanceof Number) || face.texture.intValue() < 0
+                            || face.texture.intValue() >= model.textures.size()) {
+                        throw new GradleException("${modelFile.name} references a missing texture on face ${faceName}.")
+                    }
+                }
+            }
+
+            logger.lifecycle("Verified ModelEngine blueprint '${modelId}' (${model.elements.size()} elements, ${model.textures.size()} embedded texture(s)).")
+        }
+    }
+}
+
 tasks.named('build') {
     dependsOn tasks.named('verifySqlitePackaging')
     dependsOn tasks.named('verifyBundledAudio')
+    dependsOn tasks.named('verifyBundledModels')
 }
