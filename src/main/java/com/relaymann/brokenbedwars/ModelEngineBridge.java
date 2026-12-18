@@ -3,6 +3,7 @@ package com.relaymann.brokenbedwars;
 import com.ticxo.modelengine.api.ModelEngineAPI;
 import com.ticxo.modelengine.api.model.ActiveModel;
 import com.ticxo.modelengine.api.model.ModeledEntity;
+import com.ticxo.modelengine.api.model.ModelBlueprint;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
 import org.bukkit.plugin.Plugin;
@@ -107,33 +108,27 @@ public final class ModelEngineBridge {
     private void verifyBundledModels() {
         List<String> missing = new ArrayList<>();
         for (String modelId : REQUIRED_MODELS) {
-            ActiveModel probe = null;
             try {
-                probe = ModelEngineAPI.createActiveModel(modelId);
-                if (probe == null) {
+                ModelBlueprint blueprint = ModelEngineAPI.getBlueprint(modelId);
+                if (blueprint == null) {
                     missing.add(modelId);
+                } else {
+                    plugin.getLogger().info("ModelEngine registered blueprint '" + modelId + "'.");
                 }
             } catch (RuntimeException exception) {
                 missing.add(modelId);
-                plugin.getLogger().warning("ModelEngine could not create blueprint '" + modelId
-                        + "': " + exception.getMessage());
-            } finally {
-                if (probe != null) {
-                    try {
-                        probe.destroy();
-                    } catch (RuntimeException ignored) {
-                    }
-                }
+                plugin.getLogger().log(java.util.logging.Level.SEVERE,
+                        "ModelEngine could not register blueprint '" + modelId + "'.", exception);
             }
         }
 
         if (missing.isEmpty()) {
-            plugin.getLogger().info("ModelEngine verified both Broken BedWars blueprints: "
+            plugin.getLogger().info("Verified all bundled ModelEngine blueprints: "
                     + String.join(", ", REQUIRED_MODELS));
         } else {
-            plugin.getLogger().severe("ModelEngine did not register these Broken BedWars blueprints: "
+            plugin.getLogger().severe("ModelEngine failed to register these bundled blueprints: "
                     + String.join(", ", missing)
-                    + ". Check the ModelEngine import log above this message for the parser error.");
+                    + ". The server build includes the .bbmodel files; inspect ModelEngine's parser errors.");
         }
     }
 
