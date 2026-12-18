@@ -33,6 +33,35 @@ public final class BrokenBedWarsCommand implements CommandExecutor, TabCompleter
             }
             return true;
         }
+        if (command.getName().equalsIgnoreCase("setphase")) {
+            if (!sender.hasPermission("brokenbedwars.admin")) {
+                sender.sendMessage(ChatColor.RED + "You do not have permission.");
+                return true;
+            }
+            if (args.length != 1) {
+                sender.sendMessage(ChatColor.YELLOW
+                        + "Usage: /setphase <normal|unusual|disturbed|corrupted|broken|ending>");
+                return true;
+            }
+
+            if (args[0].equalsIgnoreCase("ending")) {
+                plugin.getLifecycleBridge().setNextMatchEnding();
+                sender.sendMessage(ChatColor.GREEN
+                        + "The Ending is forced after the next match. Its anomaly phase will still be selected normally.");
+                return true;
+            }
+
+            try {
+                AnomalyPhase phase = AnomalyPhase.valueOf(args[0].toUpperCase(java.util.Locale.ROOT));
+                plugin.getLifecycleBridge().setNextMatchPhase(phase);
+                sender.sendMessage(ChatColor.GREEN
+                        + "The next match will use the " + phase.name() + " phase.");
+            } catch (IllegalArgumentException exception) {
+                sender.sendMessage(ChatColor.YELLOW
+                        + "Usage: /setphase <normal|unusual|disturbed|corrupted|broken|ending>");
+            }
+            return true;
+        }
         if (!sender.hasPermission("brokenbedwars.admin")) {
             sender.sendMessage(ChatColor.RED + "You do not have permission.");
             return true;
@@ -181,6 +210,10 @@ public final class BrokenBedWarsCommand implements CommandExecutor, TabCompleter
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (!sender.hasPermission("brokenbedwars.admin")) return List.of();
+        if (command.getName().equalsIgnoreCase("setphase")) {
+            if (args.length == 1) return List.of("normal", "unusual", "disturbed", "corrupted", "broken", "ending");
+            return List.of();
+        }
         if (args.length == 1) return List.of("status", "reload", "packstatus", "packretry", "packresend", "soundtest", "instability");
         if (args.length == 2 && args[0].equalsIgnoreCase("soundtest")) return List.of(
                 "status", "npc.hello", "npc.are_you_there", "npc.can_you_hear_me", "npc.help",
