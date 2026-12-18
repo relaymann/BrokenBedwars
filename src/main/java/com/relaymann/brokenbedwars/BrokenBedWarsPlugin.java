@@ -50,7 +50,10 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
         resourcePackDistributor = new ResourcePackDistributor(this);
         resourcePackDistributor.start();
         manualEntitySpawner = new ManualEntitySpawner(this);
-        if (getCommand("bwspawn") != null) getCommand("bwspawn").setExecutor(manualEntitySpawner);
+        if (getCommand("bwspawn") != null) {
+            getCommand("bwspawn").setExecutor(manualEntitySpawner);
+            getCommand("bwspawn").setTabCompleter(manualEntitySpawner);
+        }
         BrokenBedWarsCommand command = new BrokenBedWarsCommand(this);
         if (getCommand("brokenbedwars") != null) {
             getCommand("brokenbedwars").setExecutor(command);
