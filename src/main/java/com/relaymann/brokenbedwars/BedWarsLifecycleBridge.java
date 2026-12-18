@@ -165,6 +165,7 @@ public final class BedWarsLifecycleBridge {
                     phaseMusicController.stop(id);
                     phaseVoiceLineController.stop(id);
                     nullStalker.stop(id);
+                    if (plugin.getModelEngineBridge() != null) plugin.getModelEngineBridge().cleanupMatch(id);
                     BukkitTask brokenTask = scheduledBrokenEvents.remove(id);
                     if (brokenTask != null) brokenTask.cancel();
                     boolean forceEnding = forcedEndingMatches.remove(id);
@@ -182,6 +183,10 @@ public final class BedWarsLifecycleBridge {
                     activeParticipants.remove(id);
                     activeShopkeepers.remove(id);
                     npcShopkeeperVoiceController.stop(id);
+                    nullStalker.stop(id);
+                    if (plugin.getModelEngineBridge() != null) plugin.getModelEngineBridge().cleanupMatch(id);
+                    BukkitTask idleBrokenTask = scheduledBrokenEvents.remove(id);
+                    if (idleBrokenTask != null) idleBrokenTask.cancel();
                     if ("WAITING".equals(state)) {
                         upcomingPhases.computeIfAbsent(id, ignored -> plugin.getAnomalyDirector().selectPhase());
                     }
@@ -198,6 +203,7 @@ public final class BedWarsLifecycleBridge {
                 activeShopkeepers.remove(arena);
                 npcShopkeeperVoiceController.stop(arena);
                 nullStalker.stop(arena);
+                if (plugin.getModelEngineBridge() != null) plugin.getModelEngineBridge().cleanupMatch(arena);
                 BukkitTask brokenTask = scheduledBrokenEvents.remove(arena);
                 if (brokenTask != null) brokenTask.cancel();
             }
@@ -316,6 +322,7 @@ public final class BedWarsLifecycleBridge {
     public void stop() {
         if (task != null) task.cancel();
         nullStalker.stopAll();
+        if (plugin.getModelEngineBridge() != null) plugin.getModelEngineBridge().cleanupAllMatches();
         phaseMusicController.stopAll();
         phaseVoiceLineController.stopAll();
         npcShopkeeperVoiceController.stopAll();
