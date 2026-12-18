@@ -103,7 +103,7 @@ public final class NullStalker {
         });
 
         boolean attached = plugin.getModelEngineBridge() != null
-                && plugin.getModelEngineBridge().applyModel(figure, MODEL_ID);
+                && plugin.getModelEngineBridge().applyModelForMatch(arena, figure, MODEL_ID);
         if (!attached) {
             figure.remove();
             return;
