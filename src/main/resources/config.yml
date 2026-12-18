@@ -22,9 +22,9 @@ ending:
   relative-rarity: 0.1
 
 broken:
-  # The message and vanilla cave ambience are delivered together once per Broken match.
-  announcement-delay-min-seconds: 45
-  announcement-delay-max-seconds: 150
+  # Distinct player-local events recur throughout every Broken match.
+  event-interval-min-seconds: 25
+  event-interval-max-seconds: 40
 
 integration:
   poll-interval-ticks: 5
