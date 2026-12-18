@@ -2,7 +2,6 @@ package com.relaymann.brokenbedwars;
 
 import com.ticxo.modelengine.api.ModelEngineAPI;
 import org.bukkit.Bukkit;
-import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.Plugin;
 
 import java.io.IOException;
@@ -41,7 +40,7 @@ public final class DiagnosticRecorder extends Handler {
                 .append(Instant.ofEpochMilli(record.getMillis()))
                 .append(" [").append(record.getLevel().getName()).append("] ")
                 .append(loggerName).append(": ")
-                .append(formatMessage(record));
+                .append(new java.util.logging.SimpleFormatter().formatMessage(record));
         if (record.getThrown() != null) {
             StringWriter trace = new StringWriter();
             record.getThrown().printStackTrace(new PrintWriter(trace));
