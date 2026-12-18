@@ -4,7 +4,6 @@ import com.ticxo.modelengine.api.ModelEngineAPI;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -26,14 +25,11 @@ public final class DiagnosticRecorder extends Handler {
     private final BrokenBedWarsPlugin plugin;
     private final ArrayDeque<String> entries = new ArrayDeque<>();
     private final Logger rootLogger;
-    private final Logger pluginLogger;
 
     public DiagnosticRecorder(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
         this.rootLogger = Logger.getLogger("");
-        this.pluginLogger = plugin.getLogger();
         setLevel(Level.WARNING);
-        pluginLogger.addHandler(this);
         rootLogger.addHandler(this);
     }
 
@@ -61,7 +57,6 @@ public final class DiagnosticRecorder extends Handler {
 
     @Override
     public void close() {
-        pluginLogger.removeHandler(this);
         rootLogger.removeHandler(this);
     }
 
