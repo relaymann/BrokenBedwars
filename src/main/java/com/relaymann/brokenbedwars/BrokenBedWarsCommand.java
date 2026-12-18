@@ -66,6 +66,24 @@ public final class BrokenBedWarsCommand implements CommandExecutor, TabCompleter
             sender.sendMessage(ChatColor.RED + "You do not have permission.");
             return true;
         }
+        if (args.length == 1 && args[0].equalsIgnoreCase("diagnostics")) {
+            DiagnosticRecorder recorder = plugin.getDiagnosticRecorder();
+            if (recorder == null) {
+                sender.sendMessage(ChatColor.RED + "Diagnostic recorder is unavailable.");
+                return true;
+            }
+            try {
+                java.nio.file.Path report = recorder.createReport();
+                sender.sendMessage(ChatColor.GREEN + "Diagnostic report created.");
+                sender.sendMessage(ChatColor.GRAY + "File: " + ChatColor.WHITE + report.toAbsolutePath());
+                sender.sendMessage(ChatColor.GRAY + "Send diagnostics-latest.txt to ChatGPT so the errors can be reviewed.");
+            } catch (java.io.IOException | RuntimeException exception) {
+                plugin.getLogger().log(java.util.logging.Level.SEVERE,
+                        "Could not create the diagnostic report.", exception);
+                sender.sendMessage(ChatColor.RED + "Could not create diagnostics report: " + exception.getMessage());
+            }
+            return true;
+        }
         if (args.length == 1 && args[0].equalsIgnoreCase("reload")) {
             plugin.reloadConfig();
             plugin.getVoiceLineService().reload();
@@ -203,7 +221,7 @@ public final class BrokenBedWarsCommand implements CommandExecutor, TabCompleter
             }
             return true;
         }
-        sender.sendMessage(ChatColor.YELLOW + "Usage: /brokenbedwars [status|reload|packstatus|packretry|packresend|soundtest <line>|instability <0-100>]");
+        sender.sendMessage(ChatColor.YELLOW + "Usage: /brokenbedwars [status|diagnostics|reload|packstatus|packretry|packresend|soundtest <line>|instability <0-100>]");
         return true;
     }
 
@@ -214,7 +232,7 @@ public final class BrokenBedWarsCommand implements CommandExecutor, TabCompleter
             if (args.length == 1) return List.of("normal", "unusual", "disturbed", "corrupted", "broken", "ending");
             return List.of();
         }
-        if (args.length == 1) return List.of("status", "reload", "packstatus", "packretry", "packresend", "soundtest", "instability");
+        if (args.length == 1) return List.of("status", "diagnostics", "reload", "packstatus", "packretry", "packresend", "soundtest", "instability");
         if (args.length == 2 && args[0].equalsIgnoreCase("soundtest")) return List.of(
                 "status", "npc.hello", "npc.are_you_there", "npc.can_you_hear_me", "npc.help",
                 "npc.why_are_you_still_playing", "phases.disturbed.dont_turn_around",
