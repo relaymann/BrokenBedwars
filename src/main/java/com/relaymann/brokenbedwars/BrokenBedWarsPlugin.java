@@ -15,10 +15,12 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
     private BedWarsLifecycleBridge lifecycleBridge;
     private ModelEngineBridge modelEngineBridge;
     private ResourcePackDistributor resourcePackDistributor;
+    private DiagnosticRecorder diagnosticRecorder;
     private long sessionStartedAt;
 
     @Override
     public void onEnable() {
+        diagnosticRecorder = new DiagnosticRecorder(this);
         saveDefaultConfig();
         sessionStartedAt = System.currentTimeMillis();
         try {
@@ -67,6 +69,7 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
         if (endingPresentation != null) endingPresentation.stop();
         if (resourcePackDistributor != null) resourcePackDistributor.stop();
         if (storage != null) storage.close();
+        if (diagnosticRecorder != null) diagnosticRecorder.close();
     }
 
     public double getUptimeMultiplier() {
@@ -105,6 +108,8 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
     public ModelEngineBridge getModelEngineBridge() { return modelEngineBridge; }
 
     public ResourcePackDistributor getResourcePackDistributor() { return resourcePackDistributor; }
+
+    public DiagnosticRecorder getDiagnosticRecorder() { return diagnosticRecorder; }
 
     public BedWarsLifecycleBridge getLifecycleBridge() {
         return lifecycleBridge;
