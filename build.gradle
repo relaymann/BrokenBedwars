@@ -123,6 +123,7 @@ tasks.register('verifyBundledAudio') {
 
 tasks.register('verifyBundledModels') {
     group = 'verification'
+    dependsOn tasks.named('shadowJar')
     description = 'Validates the bundled Blockbench blueprints before packaging.'
 
     doLast {
@@ -216,6 +217,21 @@ tasks.register('verifyBundledModels') {
             }
 
             logger.lifecycle("Verified ModelEngine blueprint '${modelId}' (${model.elements.size()} elements, ${model.textures.size()} embedded texture(s)).")
+
+            def jarFile = tasks.named('shadowJar').get().archiveFile.get().asFile
+            def jarEntry = "models/${modelFile.name}"
+            new java.util.zip.ZipFile(jarFile).withCloseable { zip ->
+                def entry = zip.getEntry(jarEntry)
+                if (entry == null) {
+                    throw new GradleException("The built plugin JAR is missing ${jarEntry}.")
+                }
+                def packaged = zip.getInputStream(entry).withCloseable { input ->
+                    new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)
+                }
+                if (packaged != modelFile.getText('UTF-8')) {
+                    throw new GradleException("The packaged blueprint ${jarEntry} does not match the validated source file.")
+                }
+            }
         }
     }
 }
