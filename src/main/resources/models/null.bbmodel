@@ -92,7 +92,12 @@
           ],
           "texture": 0
         }
-      }
+      },
+      "origin": [
+        0,
+        24,
+        0
+      ]
     },
     {
       "name": "Left white eye",
@@ -164,7 +169,12 @@
           ],
           "texture": 0
         }
-      }
+      },
+      "origin": [
+        0,
+        24,
+        0
+      ]
     },
     {
       "name": "Right white eye",
@@ -236,7 +246,12 @@
           ],
           "texture": 0
         }
-      }
+      },
+      "origin": [
+        0,
+        24,
+        0
+      ]
     },
     {
       "name": "Black torso",
@@ -308,7 +323,12 @@
           ],
           "texture": 0
         }
-      }
+      },
+      "origin": [
+        0,
+        12,
+        0
+      ]
     },
     {
       "name": "Black left arm",
@@ -380,7 +400,12 @@
           ],
           "texture": 0
         }
-      }
+      },
+      "origin": [
+        -6,
+        22,
+        0
+      ]
     },
     {
       "name": "Black right arm",
@@ -452,7 +477,12 @@
           ],
           "texture": 0
         }
-      }
+      },
+      "origin": [
+        6,
+        22,
+        0
+      ]
     },
     {
       "name": "Black left leg",
@@ -524,7 +554,12 @@
           ],
           "texture": 0
         }
-      }
+      },
+      "origin": [
+        -2,
+        12,
+        0
+      ]
     },
     {
       "name": "Black right leg",
@@ -596,7 +631,12 @@
           ],
           "texture": 0
         }
-      }
+      },
+      "origin": [
+        2,
+        12,
+        0
+      ]
     }
   ],
   "outliner": [
