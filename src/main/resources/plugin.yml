@@ -14,6 +14,10 @@ commands:
     description: Set the anomaly phase or force the Ending for the next match
     usage: /setphase <normal|unusual|disturbed|corrupted|broken|ending>
     permission: brokenbedwars.admin
+  bwspawn:
+    description: Spawn a Broken BedWars entity for testing
+    usage: /bwspawn <null|broken_end> [player]
+    permission: brokenbedwars.admin
   brokenbedwars:
     description: Broken BedWars administration
     permission: brokenbedwars.admin
