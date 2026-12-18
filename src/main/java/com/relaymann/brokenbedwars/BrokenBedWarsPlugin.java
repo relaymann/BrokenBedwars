@@ -54,6 +54,10 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
         if (getCommand("phase") != null) {
             getCommand("phase").setExecutor(command);
         }
+        if (getCommand("setphase") != null) {
+            getCommand("setphase").setExecutor(command);
+            getCommand("setphase").setTabCompleter(command);
+        }
         getLogger().info("Broken BedWars enabled. Persistent history is ready.");
     }
 
