@@ -153,6 +153,40 @@ tasks.register('verifyBundledModels') {
             if (!(model.elements instanceof List) || model.elements.isEmpty()) {
                 throw new GradleException("${modelFile.name} contains no model geometry.")
             }
+
+            // ModelEngine parses every Blockbench UUID as a real UUID, not an arbitrary label.
+            def uuidPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/
+            def uuids = []
+            def childReferences = []
+            def scanModel
+            scanModel = { value ->
+                if (value instanceof Map) {
+                    if (value.uuid instanceof String) uuids.add(value.uuid)
+                    if (value.children instanceof List) {
+                        value.children.findAll { it instanceof String }.each { childReferences.add(it) }
+                    }
+                    value.values().each { scanModel(it) }
+                } else if (value instanceof List) {
+                    value.each { scanModel(it) }
+                }
+            }
+            scanModel(model)
+
+            def invalidUuids = uuids.findAll { !(it ==~ uuidPattern) }
+            if (!invalidUuids.isEmpty()) {
+                throw new GradleException("${modelFile.name} contains invalid UUIDs: ${invalidUuids.join(', ')}")
+            }
+            if (uuids.toSet().size() != uuids.size()) {
+                throw new GradleException("${modelFile.name} contains duplicate UUIDs.")
+            }
+            def uuidSet = uuids.toSet()
+            def unresolved = childReferences.findAll { !(it in uuidSet) }
+            if (!unresolved.isEmpty()) {
+                throw new GradleException("${modelFile.name} has outliner references with no matching UUID: ${unresolved.join(', ')}")
+            }
+            if (!(model.outliner instanceof List) || model.outliner.isEmpty()) {
+                throw new GradleException("${modelFile.name} has no bone/outliner hierarchy.")
+            }
             if (!(model.textures instanceof List) || model.textures.isEmpty()) {
                 throw new GradleException("${modelFile.name} contains no embedded texture.")
             }
