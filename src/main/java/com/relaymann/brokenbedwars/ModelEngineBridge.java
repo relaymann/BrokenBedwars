@@ -16,6 +16,9 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.UUID;
 import java.util.Optional;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -25,6 +28,7 @@ public final class ModelEngineBridge {
     private static final String RESOURCE_PREFIX = "models/";
     private static final List<String> REQUIRED_MODELS = List.of("null", "the_broken_end");
     private final BrokenBedWarsPlugin plugin;
+    private final Map<String, Map<UUID, TrackedModel>> matchModels = new HashMap<>();
 
     public ModelEngineBridge(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
@@ -139,6 +143,33 @@ public final class ModelEngineBridge {
             }
         }
     }
+
+    public boolean applyModelForMatch(String matchId, Entity entity, String modelId) {
+        if (matchId == null || matchId.isBlank() || entity == null) return false;
+        if (!applyModel(entity, modelId)) return false;
+        matchModels.computeIfAbsent(matchId, ignored -> new HashMap<>())
+                .put(entity.getUniqueId(), new TrackedModel(entity, modelId));
+        return true;
+    }
+
+    public void cleanupMatch(String matchId) {
+        if (matchId == null) return;
+        Map<UUID, TrackedModel> tracked = matchModels.remove(matchId);
+        if (tracked == null) return;
+        for (TrackedModel model : tracked.values()) {
+            Entity entity = model.entity();
+            if (entity.isValid()) {
+                removeModel(entity, model.modelId());
+                entity.remove();
+            }
+        }
+    }
+
+    public void cleanupAllMatches() {
+        for (String matchId : new ArrayList<>(matchModels.keySet())) cleanupMatch(matchId);
+    }
+
+    private record TrackedModel(Entity entity, String modelId) { }
 
     public boolean applyModel(Entity entity, String modelId) {
         if (entity == null || !entity.isValid() || modelId == null || modelId.isBlank()) {
