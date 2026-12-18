@@ -8,8 +8,10 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.logging.Level;
 
 public final class BedWarsLifecycleBridge {
@@ -17,6 +19,9 @@ public final class BedWarsLifecycleBridge {
     private final Map<String, String> previousStates = new HashMap<>();
     private final Map<String, MatchProfile> activeProfiles = new HashMap<>();
     private final Map<String, AnomalyPhase> upcomingPhases = new HashMap<>();
+    private final Set<String> forcedEndingMatches = new HashSet<>();
+    private AnomalyPhase nextMatchPhaseOverride;
+    private boolean nextMatchEndingOverride;
     private final Map<String, Map<java.util.UUID, PlayerMatchProfile>> playerProfiles = new HashMap<>();
     private final Map<String, List<Player>> activeParticipants = new HashMap<>();
     private final Map<String, List<Entity>> activeShopkeepers = new HashMap<>();
@@ -81,6 +86,14 @@ public final class BedWarsLifecycleBridge {
 
                 if ("RUNNING".equals(state) && !"RUNNING".equals(previous)) {
                     AnomalyPhase nextPhase = upcomingPhases.remove(id);
+                    if (nextMatchPhaseOverride != null) {
+                        nextPhase = nextMatchPhaseOverride;
+                        nextMatchPhaseOverride = null;
+                    }
+                    if (nextMatchEndingOverride) {
+                        forcedEndingMatches.add(id);
+                        nextMatchEndingOverride = false;
+                    }
                     MatchProfile profile = nextPhase == null
                             ? plugin.getAnomalyDirector().createMatchProfile(id)
                             : MatchProfile.create(id, nextPhase);
@@ -154,12 +167,14 @@ public final class BedWarsLifecycleBridge {
                     nullStalker.stop(id);
                     BukkitTask brokenTask = scheduledBrokenEvents.remove(id);
                     if (brokenTask != null) brokenTask.cancel();
+                    boolean forceEnding = forcedEndingMatches.remove(id);
                     if (profile != null && !"DISABLED".equals(state)) {
                         List<java.util.UUID> participants = individual == null
                                 ? List.of() : List.copyOf(individual.keySet());
-                        plugin.getPostMatchDirector().onMatchConcluded(profile, participants);
+                        plugin.getPostMatchDirector().onMatchConcluded(profile, participants, forceEnding);
                     }
                 } else if (isIdle(state)) {
+                    forcedEndingMatches.remove(id);
                     phaseMusicController.stop(id);
                     phaseVoiceLineController.stop(id);
                     activeProfiles.remove(id);
@@ -175,6 +190,7 @@ public final class BedWarsLifecycleBridge {
             for (String arena : new ArrayList<>(activeProfiles.keySet())) {
                 if (seen.containsKey(arena)) continue;
                 activeProfiles.remove(arena);
+                forcedEndingMatches.remove(arena);
                 phaseMusicController.stop(arena);
                 phaseVoiceLineController.stop(arena);
                 playerProfiles.remove(arena);
@@ -248,6 +264,17 @@ public final class BedWarsLifecycleBridge {
     }
 
 
+    public void setNextMatchPhase(AnomalyPhase phase) {
+        if (phase == null) throw new IllegalArgumentException("phase cannot be null");
+        nextMatchPhaseOverride = phase;
+        nextMatchEndingOverride = false;
+    }
+
+    public void setNextMatchEnding() {
+        nextMatchPhaseOverride = null;
+        nextMatchEndingOverride = true;
+    }
+
     public void onResourcePackLoaded(Player player) {
         phaseMusicController.onResourcePackLoaded(player);
     }
@@ -296,6 +323,9 @@ public final class BedWarsLifecycleBridge {
         scheduledBrokenEvents.clear();
         activeProfiles.clear();
         upcomingPhases.clear();
+        forcedEndingMatches.clear();
+        nextMatchPhaseOverride = null;
+        nextMatchEndingOverride = false;
         playerProfiles.clear();
         activeParticipants.clear();
         activeShopkeepers.clear();
