@@ -33,6 +33,11 @@ null:
   # Null never spawns in Normal. Encounters become closer in later phases.
   stalk-interval-ticks: 600
 
+circuit:
+  enabled: true
+  initial-delay-ticks: 600
+  interval-ticks: 1800
+
 false-players:
   enabled: true
   initial-delay-min-ticks: 160
