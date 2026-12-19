@@ -104,7 +104,8 @@ public final class CircuitEncounter implements Listener {
             }
 
             List<Player> online = participants.stream()
-                    .filter(player -> player != null && player.isOnline() && !player.isDead())
+                    .filter(player -> player != null && player.isOnline() && !player.isDead()
+                            && player.getGameMode() != org.bukkit.GameMode.SPECTATOR)
                     .toList();
             if (!online.isEmpty()
                     && ThreadLocalRandom.current().nextDouble() < spawnChance(profile.phase())) {
@@ -319,7 +320,8 @@ public final class CircuitEncounter implements Listener {
             circuit.setFireTicks(0);
             circuit.setTarget(attacker);
             if (!encounter.killing
-                    && attacker.getLocation().distanceSquared(circuit.getLocation()) <= 2.5 * 2.5) {
+                    && attacker.getLocation().distanceSquared(circuit.getLocation()) <= 2.5 * 2.5
+                    && circuit.hasLineOfSight(attacker)) {
                 killAttacker(encounter);
             }
         }, 1L, 1L);
