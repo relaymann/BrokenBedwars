@@ -100,9 +100,9 @@ public final class BedWarsLifecycleBridge {
                             ? plugin.getAnomalyDirector().createMatchProfile(id)
                             : MatchProfile.create(id, nextPhase);
                     activeProfiles.put(id, profile);
-                    matchAtmosphere.start(id, profile, new ArrayList<>(readConnectedPlayers(game, gameApi)), () -> activeProfiles.get(id) == profile);
                     List<Player> participants = new ArrayList<>(readConnectedPlayers(game, gameApi));
                     activeParticipants.put(id, participants);
+                    matchAtmosphere.start(id, profile, participants, () -> activeProfiles.get(id) == profile);
                     List<Entity> shopkeepers = new ArrayList<>(readShopkeepers(game, gameApi, bedWarsLoader));
                     activeShopkeepers.put(id, shopkeepers);
                     phaseMusicController.start(id, profile, participants);
