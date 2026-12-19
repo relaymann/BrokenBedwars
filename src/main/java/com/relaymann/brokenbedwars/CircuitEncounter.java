@@ -288,7 +288,14 @@ public final class CircuitEncounter implements Listener {
         var movement = circuit.getAttribute(Attribute.MOVEMENT_SPEED);
         if (movement != null) {
             double speed = plugin.getConfig().getDouble("circuit.chase-speed", 0.42);
+            if (!Double.isFinite(speed)) speed = 0.42;
             movement.setBaseValue(Math.max(0.25, Math.min(0.8, speed)));
+        }
+        var followRange = circuit.getAttribute(Attribute.FOLLOW_RANGE);
+        if (followRange != null) {
+            double range = plugin.getConfig().getDouble("circuit.chase-follow-range", 256.0);
+            if (!Double.isFinite(range)) range = 256.0;
+            followRange.setBaseValue(Math.max(32.0, Math.min(512.0, range)));
         }
 
         ModelEngineBridge bridge = plugin.getModelEngineBridge();
