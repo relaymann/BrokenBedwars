@@ -319,7 +319,8 @@ public final class CircuitEncounter implements Listener {
         Location target = attacker.getLocation();
         Vector toward = target.toVector().subtract(current.toVector());
         double distanceSquared = toward.lengthSquared();
-        if (!encounter.killing && distanceSquared <= 2.0 * 2.0) {
+        if (!encounter.killing && distanceSquared <= 1.8 * 1.8
+                && circuit.hasLineOfSight(attacker)) {
             killAttacker(encounter);
             return;
         }
@@ -341,7 +342,8 @@ public final class CircuitEncounter implements Listener {
     private void steerCircuit(Encounter encounter, Vector toward, double distanceSquared) {
         Zombie circuit = encounter.host;
         Location current = circuit.getLocation();
-        Vector horizontal = toward.clone().setY(0.0);
+        Vector predicted = toward.clone().add(encounter.attacker.getVelocity().multiply(3.0));
+        Vector horizontal = predicted.setY(0.0);
         if (horizontal.lengthSquared() < 0.0001) return;
         horizontal.normalize();
 
@@ -350,7 +352,11 @@ public final class CircuitEncounter implements Listener {
         speed = Math.max(0.25, Math.min(0.85, speed));
         boolean inWater = circuit.getLocation().getBlock().isLiquid()
                 || circuit.getEyeLocation().getBlock().isLiquid();
-        if (inWater) speed = Math.min(0.95, speed * 1.35);
+        if (inWater) {
+            double multiplier = plugin.getConfig().getDouble("circuit.swim-speed-multiplier", 1.35);
+            if (!Double.isFinite(multiplier)) multiplier = 1.35;
+            speed = Math.min(0.95, speed * Math.max(1.0, Math.min(2.0, multiplier)));
+        }
 
         Vector route = chooseRoute(circuit, horizontal);
         Block ahead = circuit.getLocation().clone().add(route.clone().multiply(1.1)).getBlock();
@@ -360,7 +366,8 @@ public final class CircuitEncounter implements Listener {
             vertical = toward.getY() > 0.7 ? 0.24 : 0.08;
         } else if ((!ahead.isPassable() || !aboveAhead.isPassable())
                 && circuit.isOnGround()) {
-            vertical = 0.58;
+            double jump = plugin.getConfig().getDouble("circuit.climb-jump-velocity", 0.58);
+            vertical = Double.isFinite(jump) ? Math.max(0.4, Math.min(0.9, jump)) : 0.58;
         }
 
         circuit.setVelocity(new Vector(route.getX() * speed, vertical, route.getZ() * speed));
@@ -385,11 +392,12 @@ public final class CircuitEncounter implements Listener {
             Block feet = probe.getBlock();
             Block head = probe.clone().add(0, 1, 0).getBlock();
             Block top = probe.clone().add(0, 2, 0).getBlock();
-            if (feet.isPassable() && head.isPassable() && top.isPassable()) return true;
-            if (feet.isPassable() && head.isPassable() && !top.isPassable()
-                    && circuit.isOnGround()) return true;
+            boolean ordinaryClearance = feet.isPassable() && head.isPassable() && top.isPassable();
+            boolean oneBlockClimb = !feet.isPassable() && head.isPassable() && top.isPassable()
+                    && circuit.isOnGround();
+            if (!ordinaryClearance && !oneBlockClimb) return false;
         }
-        return false;
+        return true;
     }
 
     @EventHandler
