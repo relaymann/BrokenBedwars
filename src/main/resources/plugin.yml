@@ -16,7 +16,7 @@ commands:
     permission: brokenbedwars.admin
   bwspawn:
     description: Spawn a Broken BedWars entity for testing
-    usage: /bwspawn <null|broken_end> [player]
+    usage: /bwspawn <null|broken_end|circuit> [player]
     permission: brokenbedwars.admin
   brokenbedwars:
     description: Broken BedWars administration

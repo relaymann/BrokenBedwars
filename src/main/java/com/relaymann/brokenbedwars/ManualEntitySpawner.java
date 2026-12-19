@@ -21,7 +21,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ManualEntitySpawner implements CommandExecutor, TabCompleter {
     private static final Map<String, String> MODELS = Map.of(
             "null", "null",
-            "broken_end", "the_broken_end"
+            "broken_end", "the_broken_end",
+            "circuit", "circuit"
     );
 
     private final BrokenBedWarsPlugin plugin;
@@ -38,14 +39,14 @@ public final class ManualEntitySpawner implements CommandExecutor, TabCompleter 
             return true;
         }
         if (args.length < 1 || args.length > 2) {
-            sender.sendMessage(ChatColor.YELLOW + "Usage: /bwspawn <null|broken_end> [player]");
+            sender.sendMessage(ChatColor.YELLOW + "Usage: /bwspawn <null|broken_end|circuit> [player]");
             return true;
         }
 
         String requested = args[0].toLowerCase(Locale.ROOT);
         String modelId = MODELS.get(requested);
         if (modelId == null) {
-            sender.sendMessage(ChatColor.RED + "Unknown entity. Available: null, broken_end.");
+            sender.sendMessage(ChatColor.RED + "Unknown entity. Available: null, broken_end, circuit.");
             return true;
         }
 

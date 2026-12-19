@@ -26,7 +26,7 @@ import java.util.stream.Stream;
 
 public final class ModelEngineBridge {
     private static final String RESOURCE_PREFIX = "models/";
-    private static final List<String> REQUIRED_MODELS = List.of("null", "the_broken_end");
+    private static final List<String> REQUIRED_MODELS = List.of("null", "the_broken_end", "circuit" );
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, Map<UUID, TrackedModel>> matchModels = new HashMap<>();
 
