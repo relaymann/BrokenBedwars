@@ -26,7 +26,8 @@ public final class MatchAtmosphere {
     private final Map<String, BukkitTask> corruptionTasks = new HashMap<>();
     private final Map<String, BukkitTask> restoreTasks = new HashMap<>();
     private final Map<String, Map<UUID, Map<Location, org.bukkit.block.data.BlockData>>> corruptedBlocks = new HashMap<>();
-    private final Map<UUID, Long> originalPlayerTimes = new HashMap<>();
+    private record PlayerTimeSnapshot(long time, boolean relative) {}
+    private final Map<UUID, PlayerTimeSnapshot> originalPlayerTimes = new HashMap<>();
 
     public MatchAtmosphere(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
@@ -91,13 +92,16 @@ public final class MatchAtmosphere {
                 .filter(player -> !originalPlayerTimes.containsKey(player.getUniqueId())).toList();
         if (affected.isEmpty()) return;
         for (Player player : affected) {
-            originalPlayerTimes.put(player.getUniqueId(), player.getPlayerTime());
-            player.setPlayerTime(18000L, true);
+            originalPlayerTimes.put(player.getUniqueId(),
+                    new PlayerTimeSnapshot(player.getPlayerTime(), player.isPlayerTimeRelative()));
+            player.setPlayerTime(18000L, false);
         }
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             for (Player player : affected) {
-                Long original = originalPlayerTimes.remove(player.getUniqueId());
-                if (original != null && player.isOnline()) player.resetPlayerTime();
+                PlayerTimeSnapshot original = originalPlayerTimes.remove(player.getUniqueId());
+                if (original != null && player.isOnline()) {
+                    player.setPlayerTime(original.time(), original.relative());
+                }
             }
         }, ThreadLocalRandom.current().nextLong(60L, 161L));
     }
@@ -141,7 +145,10 @@ public final class MatchAtmosphere {
             Player viewer = Bukkit.getPlayer(entry.getKey());
             if (viewer == null || !viewer.isOnline()) continue;
             for (Map.Entry<Location, org.bukkit.block.data.BlockData> block : entry.getValue().entrySet()) {
-                viewer.sendBlockChange(block.getKey(), block.getValue());
+                Location location = block.getKey();
+                if (!location.getWorld().equals(viewer.getWorld())) continue;
+                if (!location.getWorld().isChunkLoaded(location.getBlockX() >> 4, location.getBlockZ() >> 4)) continue;
+                viewer.sendBlockChange(location, location.getBlock().getBlockData());
             }
         }
     }
@@ -255,9 +262,12 @@ public final class MatchAtmosphere {
         for (String arena : new ArrayList<>(torchTasks.keySet())) stop(arena);
         for (String arena : new ArrayList<>(ambientFogTasks.keySet())) stop(arena);
         for (UUID playerId : new ArrayList<>(personalFogTasks.keySet())) stopPersonalFog(playerId);
-        for (UUID playerId : new ArrayList<>(originalPlayerTimes.keySet())) {
-            Player player = Bukkit.getPlayer(playerId);
-            if (player != null && player.isOnline()) player.resetPlayerTime();
+        for (Map.Entry<UUID, PlayerTimeSnapshot> entry : new ArrayList<>(originalPlayerTimes.entrySet())) {
+            Player player = Bukkit.getPlayer(entry.getKey());
+            if (player != null && player.isOnline()) {
+                PlayerTimeSnapshot original = entry.getValue();
+                player.setPlayerTime(original.time(), original.relative());
+            }
         }
         originalPlayerTimes.clear();
     }
