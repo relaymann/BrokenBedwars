@@ -37,6 +37,15 @@ circuit:
   enabled: true
   initial-delay-ticks: 600
   interval-ticks: 1800
+  interval-jitter-ticks: 400
+  disguise-lifetime-ticks: 700
+  tab-list-removal-ticks: 20
+  chase-speed: 0.42
+  spawn-chance:
+    unusual: 0.10
+    disturbed: 0.18
+    corrupted: 0.28
+    broken: 0.40
 
 false-players:
   enabled: true
