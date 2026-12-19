@@ -27,6 +27,7 @@ public final class BedWarsLifecycleBridge {
     private final Map<String, List<Entity>> activeShopkeepers = new HashMap<>();
     private final Map<String, BukkitTask> scheduledBrokenEvents = new HashMap<>();
     private final BrokenPhaseEvent brokenPhaseEvent;
+    private final MatchAtmosphere matchAtmosphere;
     private final NullStalker nullStalker;
     private final PhaseMusicController phaseMusicController;
     private final PhaseVoiceLineController phaseVoiceLineController;
@@ -37,6 +38,7 @@ public final class BedWarsLifecycleBridge {
     public BedWarsLifecycleBridge(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
         this.brokenPhaseEvent = new BrokenPhaseEvent(plugin);
+        this.matchAtmosphere = new MatchAtmosphere(plugin);
         this.nullStalker = new NullStalker(plugin);
         this.phaseMusicController = new PhaseMusicController(plugin);
         this.phaseVoiceLineController = new PhaseVoiceLineController(plugin);
@@ -98,6 +100,7 @@ public final class BedWarsLifecycleBridge {
                             ? plugin.getAnomalyDirector().createMatchProfile(id)
                             : MatchProfile.create(id, nextPhase);
                     activeProfiles.put(id, profile);
+                    matchAtmosphere.start(id, profile, new ArrayList<>(readConnectedPlayers(game, gameApi)), () -> activeProfiles.get(id) == profile);
                     List<Player> participants = new ArrayList<>(readConnectedPlayers(game, gameApi));
                     activeParticipants.put(id, participants);
                     List<Entity> shopkeepers = new ArrayList<>(readShopkeepers(game, gameApi, bedWarsLoader));
@@ -165,6 +168,7 @@ public final class BedWarsLifecycleBridge {
                     phaseMusicController.stop(id);
                     phaseVoiceLineController.stop(id);
                     nullStalker.stop(id);
+                    matchAtmosphere.stop(id);
                     if (plugin.getModelEngineBridge() != null) plugin.getModelEngineBridge().cleanupMatch(id);
                     BukkitTask brokenTask = scheduledBrokenEvents.remove(id);
                     if (brokenTask != null) brokenTask.cancel();
@@ -203,6 +207,7 @@ public final class BedWarsLifecycleBridge {
                 activeShopkeepers.remove(arena);
                 npcShopkeeperVoiceController.stop(arena);
                 nullStalker.stop(arena);
+                matchAtmosphere.stop(arena);
                 if (plugin.getModelEngineBridge() != null) plugin.getModelEngineBridge().cleanupMatch(arena);
                 BukkitTask brokenTask = scheduledBrokenEvents.remove(arena);
                 if (brokenTask != null) brokenTask.cancel();
@@ -322,6 +327,7 @@ public final class BedWarsLifecycleBridge {
     public void stop() {
         if (task != null) task.cancel();
         nullStalker.stopAll();
+        matchAtmosphere.stopAll();
         if (plugin.getModelEngineBridge() != null) plugin.getModelEngineBridge().cleanupAllMatches();
         phaseMusicController.stopAll();
         phaseVoiceLineController.stopAll();
