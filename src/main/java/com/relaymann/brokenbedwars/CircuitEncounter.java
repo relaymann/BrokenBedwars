@@ -93,7 +93,7 @@ public final class CircuitEncounter implements Listener {
             spawnTasks.remove(arena);
             Encounter existing = encounters.get(arena);
             if (existing != null && !existing.removed) {
-                schedule(arena, profile, participants, matchActive, 100L);
+                schedule(arena, profile, participants, matchActive, nextSpawnDelay());
                 return;
             }
             if (!matchActive.getAsBoolean()) {
@@ -109,16 +109,22 @@ public final class CircuitEncounter implements Listener {
                 spawn(arena, online, matchActive);
             }
 
-            long interval = Math.max(400L,
-                    plugin.getConfig().getLong("circuit.interval-ticks", 1800L));
-            long jitter = Math.max(0L, plugin.getConfig().getLong("circuit.interval-jitter-ticks", 400L));
-            long nextDelay = jitter == 0 ? interval
-                    : ThreadLocalRandom.current().nextLong(Math.max(1L, interval - jitter), interval + jitter + 1L);
-            schedule(arena, profile, participants, matchActive, nextDelay);
+            schedule(arena, profile, participants, matchActive, nextSpawnDelay());
         }, delay);
 
         BukkitTask previous = spawnTasks.put(arena, task);
         if (previous != null) previous.cancel();
+    }
+
+    private long nextSpawnDelay() {
+        long interval = Math.max(400L,
+                plugin.getConfig().getLong("circuit.interval-ticks", 1800L));
+        long jitter = Math.max(0L,
+                plugin.getConfig().getLong("circuit.interval-jitter-ticks", 400L));
+        if (jitter == 0L) return interval;
+        long minimum = Math.max(100L, interval - jitter);
+        long maximum = Math.max(minimum, interval + jitter);
+        return ThreadLocalRandom.current().nextLong(minimum, maximum + 1L);
     }
 
     private void spawn(String arena, List<Player> participants, BooleanSupplier matchActive) {
