@@ -371,8 +371,8 @@ public final class CircuitEncounter implements Listener {
     private void scheduleKillCleanup(Encounter encounter) {
         Player attacker = encounter.attacker;
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (attacker != null && attacker.isOnline() && !attacker.isDead()
-                    && attacker.getHealth() > 0.0) {
+            if (encounter.matchActive.getAsBoolean() && attacker != null
+                    && attacker.isOnline() && !attacker.isDead() && attacker.getHealth() > 0.0) {
                 attacker.setHealth(0.0);
             }
             Bukkit.getScheduler().runTaskLater(plugin, () -> remove(encounter), 2L);
