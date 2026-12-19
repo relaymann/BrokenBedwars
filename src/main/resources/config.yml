@@ -40,8 +40,11 @@ circuit:
   interval-jitter-ticks: 400
   disguise-lifetime-ticks: 700
   tab-list-removal-ticks: 20
-  chase-speed: 0.42
+  chase-speed: 0.52
   chase-follow-range: 256.0
+  fast-intro-ticks: 60
+  swim-speed-multiplier: 1.35
+  climb-jump-velocity: 0.58
   spawn-chance:
     unusual: 0.10
     disturbed: 0.18
