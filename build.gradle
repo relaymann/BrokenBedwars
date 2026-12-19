@@ -132,7 +132,8 @@ tasks.register('verifyBundledModels') {
         def parser = new groovy.json.JsonSlurper()
         def required = [
             'null': file('src/main/resources/models/null.bbmodel'),
-            'the_broken_end': file('src/main/resources/models/the_broken_end.bbmodel')
+            'the_broken_end': file('src/main/resources/models/the_broken_end.bbmodel'),
+            'circuit': file('src/main/resources/models/circuit.bbmodel')
         ]
 
         required.each { modelId, modelFile ->
