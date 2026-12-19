@@ -413,14 +413,18 @@ public final class CircuitEncounter implements Listener {
         PacketEvents.getAPI().getEventManager().unregisterListener(packetListener);
     }
 
-    private static double spawnChance(AnomalyPhase phase) {
-        return switch (phase) {
+    private double spawnChance(AnomalyPhase phase) {
+        String key = phase.name().toLowerCase(java.util.Locale.ROOT);
+        double fallback = switch (phase) {
             case NORMAL -> 0.0;
             case UNUSUAL -> 0.10;
             case DISTURBED -> 0.18;
             case CORRUPTED -> 0.28;
             case BROKEN -> 0.40;
         };
+        double configured = plugin.getConfig().getDouble("circuit.spawn-chance." + key, fallback);
+        if (!Double.isFinite(configured)) return fallback;
+        return Math.max(0.0, Math.min(1.0, configured));
     }
 
     private enum EquipmentSlot { HELMET, CHESTPLATE, LEGGINGS, BOOTS, MAIN_HAND, OFF_HAND }
