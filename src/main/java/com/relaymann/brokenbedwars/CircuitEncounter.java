@@ -70,6 +70,8 @@ public final class CircuitEncounter implements Listener {
                 Encounter encounter = byNpcId.get(entityId);
                 if (encounter == null) return;
                 UUID attackerId = event.getUser().getUUID();
+                if (!encounter.viewer.getUniqueId().equals(attackerId)) return;
+                event.setCancelled(true);
                 Bukkit.getScheduler().runTask(plugin, () -> reveal(encounter, attackerId));
             }
         };
