@@ -23,6 +23,10 @@ public final class MatchAtmosphere {
     private final Map<String, BukkitTask> ambientFogTasks = new HashMap<>();
     private final Map<UUID, BukkitTask> personalFogTasks = new HashMap<>();
     private final Map<UUID, String> personalFogArenas = new HashMap<>();
+    private final Map<String, BukkitTask> corruptionTasks = new HashMap<>();
+    private final Map<String, BukkitTask> restoreTasks = new HashMap<>();
+    private final Map<String, Map<UUID, Map<Location, org.bukkit.block.data.BlockData>>> corruptedBlocks = new HashMap<>();
+    private final Map<UUID, Long> originalPlayerTimes = new HashMap<>();
 
     public MatchAtmosphere(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
@@ -32,6 +36,18 @@ public final class MatchAtmosphere {
                       BooleanSupplier matchStillActive) {
         stop(arena);
         if (profile.phase() == AnomalyPhase.NORMAL) return;
+        long corruptionInterval = Math.max(100L, plugin.getConfig().getLong("visual-corruption.interval-ticks", 500L));
+        BukkitTask corruptionTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            if (!matchStillActive.getAsBoolean()) {
+                stop(arena);
+                return;
+            }
+            if (ThreadLocalRandom.current().nextDouble() < corruptionChance(profile.phase())) triggerSkyBlackout(participants);
+            if (ThreadLocalRandom.current().nextDouble() < corruptionChance(profile.phase()) * 1.4) {
+                triggerBlockCorruption(arena, participants, profile.phase());
+            }
+        }, corruptionInterval, corruptionInterval);
+        corruptionTasks.put(arena, corruptionTask);
         long interval = Math.max(40L, plugin.getConfig().getLong("lighting.extinguish-check-interval-ticks", 100L));
         BukkitTask torchTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
             if (!matchStillActive.getAsBoolean()) {
@@ -57,6 +73,76 @@ public final class MatchAtmosphere {
                 }
             }, 20L, fogInterval);
             ambientFogTasks.put(arena, fogTask);
+        }
+    }
+
+    private double corruptionChance(AnomalyPhase phase) {
+        return switch (phase) {
+            case NORMAL -> 0.0;
+            case UNUSUAL -> 0.12;
+            case DISTURBED -> 0.22;
+            case CORRUPTED -> 0.38;
+            case BROKEN -> 0.55;
+        };
+    }
+
+    private void triggerSkyBlackout(List<Player> participants) {
+        List<Player> affected = participants.stream().filter(Player::isOnline)
+                .filter(player -> !originalPlayerTimes.containsKey(player.getUniqueId())).toList();
+        if (affected.isEmpty()) return;
+        for (Player player : affected) {
+            originalPlayerTimes.put(player.getUniqueId(), player.getPlayerTime());
+            player.setPlayerTime(18000L, true);
+        }
+        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            for (Player player : affected) {
+                Long original = originalPlayerTimes.remove(player.getUniqueId());
+                if (original != null && player.isOnline()) player.resetPlayerTime();
+            }
+        }, ThreadLocalRandom.current().nextLong(60L, 161L));
+    }
+
+    private void triggerBlockCorruption(String arena, List<Player> participants, AnomalyPhase phase) {
+        for (Player player : participants) {
+            if (!player.isOnline()) continue;
+            Map<Location, org.bukkit.block.data.BlockData> originals =
+                    corruptedBlocks.computeIfAbsent(arena, ignored -> new HashMap<>())
+                            .computeIfAbsent(player.getUniqueId(), ignored -> new HashMap<>());
+            if (!originals.isEmpty()) continue;
+            Location center = player.getLocation();
+            int changed = 0;
+            for (int attempt = 0; attempt < 24 && changed < (phase == AnomalyPhase.BROKEN ? 8 : 4); attempt++) {
+                int x = center.getBlockX() + ThreadLocalRandom.current().nextInt(-7, 8);
+                int y = center.getBlockY() + ThreadLocalRandom.current().nextInt(-3, 4);
+                int z = center.getBlockZ() + ThreadLocalRandom.current().nextInt(-7, 8);
+                if (y < center.getWorld().getMinHeight() || y >= center.getWorld().getMaxHeight()) continue;
+                Location location = new Location(center.getWorld(), x, y, z);
+                if (!center.getWorld().isChunkLoaded(x >> 4, z >> 4)) continue;
+                Block block = center.getWorld().getBlockAt(x, y, z);
+                if (block.getType().isAir() || block.getType().getHardness() < 0) continue;
+                originals.put(location, block.getBlockData().clone());
+                Material visual = ThreadLocalRandom.current().nextBoolean()
+                        ? Material.BLACK_CONCRETE : Material.PURPLE_CONCRETE;
+                player.sendBlockChange(location, Bukkit.createBlockData(visual));
+                changed++;
+            }
+        }
+        BukkitTask previous = restoreTasks.remove(arena);
+        if (previous != null) previous.cancel();
+        restoreTasks.put(arena, Bukkit.getScheduler().runTaskLater(plugin,
+                () -> restoreCorruptedBlocks(arena), 100L));
+    }
+
+    private void restoreCorruptedBlocks(String arena) {
+        restoreTasks.remove(arena);
+        Map<UUID, Map<Location, org.bukkit.block.data.BlockData>> byPlayer = corruptedBlocks.remove(arena);
+        if (byPlayer == null) return;
+        for (Map.Entry<UUID, Map<Location, org.bukkit.block.data.BlockData>> entry : byPlayer.entrySet()) {
+            Player viewer = Bukkit.getPlayer(entry.getKey());
+            if (viewer == null || !viewer.isOnline()) continue;
+            for (Map.Entry<Location, org.bukkit.block.data.BlockData> block : entry.getValue().entrySet()) {
+                viewer.sendBlockChange(block.getKey(), block.getValue());
+            }
         }
     }
 
@@ -151,6 +237,11 @@ public final class MatchAtmosphere {
     }
 
     public void stop(String arena) {
+        BukkitTask corruption = corruptionTasks.remove(arena);
+        if (corruption != null) corruption.cancel();
+        BukkitTask restore = restoreTasks.remove(arena);
+        if (restore != null) restore.cancel();
+        restoreCorruptedBlocks(arena);
         BukkitTask torch = torchTasks.remove(arena);
         if (torch != null) torch.cancel();
         BukkitTask ambient = ambientFogTasks.remove(arena);
@@ -164,5 +255,10 @@ public final class MatchAtmosphere {
         for (String arena : new ArrayList<>(torchTasks.keySet())) stop(arena);
         for (String arena : new ArrayList<>(ambientFogTasks.keySet())) stop(arena);
         for (UUID playerId : new ArrayList<>(personalFogTasks.keySet())) stopPersonalFog(playerId);
+        for (UUID playerId : new ArrayList<>(originalPlayerTimes.keySet())) {
+            Player player = Bukkit.getPlayer(playerId);
+            if (player != null && player.isOnline()) player.resetPlayerTime();
+        }
+        originalPlayerTimes.clear();
     }
 }
