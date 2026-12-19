@@ -21,6 +21,7 @@ import java.util.function.BooleanSupplier;
 public final class CircuitEncounter implements Listener {
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, Encounter> encounters = new HashMap<>();
+    private final Map<String, BukkitTask> spawnTasks = new HashMap<>();
     private final Map<UUID, Encounter> byEntity = new HashMap<>();
 
     public CircuitEncounter(BrokenBedWarsPlugin plugin) {
@@ -40,8 +41,9 @@ public final class CircuitEncounter implements Listener {
     private void schedule(String arena, MatchProfile profile, List<Player> participants,
                           BooleanSupplier matchActive, long delay) {
         BukkitTask task = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+            spawnTasks.remove(arena);
             Encounter existing = encounters.get(arena);
-            if (existing != null && existing.stand.isValid()) {
+            if (existing != null && existing.stand != null && existing.stand.isValid()) {
                 schedule(arena, profile, participants, matchActive, 400L);
                 return;
             }
@@ -53,9 +55,8 @@ public final class CircuitEncounter implements Listener {
             long interval = Math.max(400L, plugin.getConfig().getLong("circuit.interval-ticks", 1800L));
             schedule(arena, profile, participants, matchActive, interval);
         }, delay);
-        Encounter old = encounters.get(arena);
-        if (old != null && old.spawnTask != null) old.spawnTask.cancel();
-        encounters.put(arena, new Encounter(arena, null, null, matchActive, task));
+        BukkitTask previous = spawnTasks.put(arena, task);
+        if (previous != null) previous.cancel();
     }
 
     private void spawn(String arena, List<Player> players, BooleanSupplier matchActive) {
@@ -135,7 +136,6 @@ public final class CircuitEncounter implements Listener {
     private void remove(Encounter encounter) {
         if (encounter == null || encounter.removed) return;
         encounter.removed = true;
-        if (encounter.spawnTask != null) encounter.spawnTask.cancel();
         if (encounter.expiryTask != null) encounter.expiryTask.cancel();
         if (encounter.chargeTask != null) encounter.chargeTask.cancel();
         if (encounter.stand != null) {
@@ -149,11 +149,14 @@ public final class CircuitEncounter implements Listener {
     }
 
     public void stop(String arena) {
+        BukkitTask task = spawnTasks.remove(arena);
+        if (task != null) task.cancel();
         Encounter encounter = encounters.get(arena);
         if (encounter != null) remove(encounter);
     }
 
     public void stopAll() {
+        for (String arena : List.copyOf(spawnTasks.keySet())) stop(arena);
         for (Encounter encounter : List.copyOf(encounters.values())) remove(encounter);
     }
 
@@ -172,19 +175,17 @@ public final class CircuitEncounter implements Listener {
         private final ArmorStand stand;
         private final ModelEngineBridge bridge;
         private final BooleanSupplier matchActive;
-        private final BukkitTask spawnTask;
         private Player attacker;
         private BukkitTask expiryTask;
         private BukkitTask chargeTask;
         private boolean removed;
 
         private Encounter(String arena, ArmorStand stand, ModelEngineBridge bridge,
-                          BooleanSupplier matchActive, BukkitTask spawnTask) {
+                          BooleanSupplier matchActive, BukkitTask ignored) {
             this.arena = arena;
             this.stand = stand;
             this.bridge = bridge;
             this.matchActive = matchActive;
-            this.spawnTask = spawnTask;
         }
     }
 }
