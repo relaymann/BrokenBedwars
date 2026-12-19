@@ -33,6 +33,16 @@ null:
   # Null never spawns in Normal. Encounters become closer in later phases.
   stalk-interval-ticks: 600
 
+false-players:
+  enabled: true
+  initial-delay-min-ticks: 160
+  initial-delay-max-ticks: 300
+  interval-min-ticks: 900
+  interval-max-ticks: 1500
+  vanish-distance: 7.0
+  lifetime-ticks: 240
+  tab-list-removal-ticks: 20
+
 lighting:
   # Only active from Unusual onward. Torches are extinguished permanently for that match.
   extinguish-check-interval-ticks: 100
