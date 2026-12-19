@@ -350,7 +350,10 @@ public final class CircuitEncounter implements Listener {
                 && attackingCircuit.attacker != null
                 && player.getUniqueId().equals(attackingCircuit.attacker.getUniqueId())) {
             event.setDamage(2048.0);
-            killAttacker(attackingCircuit);
+            if (!attackingCircuit.killing) {
+                attackingCircuit.killing = true;
+                scheduleKillCleanup(attackingCircuit);
+            }
         }
     }
 
@@ -362,8 +365,14 @@ public final class CircuitEncounter implements Listener {
         if (attacker.isOnline() && !attacker.isDead()) {
             attacker.damage(2048.0, encounter.host);
         }
+        scheduleKillCleanup(encounter);
+    }
+
+    private void scheduleKillCleanup(Encounter encounter) {
+        Player attacker = encounter.attacker;
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            if (attacker.isOnline() && !attacker.isDead() && attacker.getHealth() > 0.0) {
+            if (attacker != null && attacker.isOnline() && !attacker.isDead()
+                    && attacker.getHealth() > 0.0) {
                 attacker.setHealth(0.0);
             }
             Bukkit.getScheduler().runTaskLater(plugin, () -> remove(encounter), 2L);
