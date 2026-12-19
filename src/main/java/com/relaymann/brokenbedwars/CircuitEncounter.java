@@ -56,7 +56,7 @@ public final class CircuitEncounter implements Listener {
         packetListener = new PacketListenerAbstract(PacketListenerPriority.NORMAL) {
             @Override
             public void onPacketReceive(PacketReceiveEvent event) {
-                int entityId = -1;
+                int entityId = Integer.MIN_VALUE;
                 if (event.getPacketType() == PacketType.Play.Client.ATTACK) {
                     entityId = new WrapperPlayClientAttack(event).getEntityId();
                 } else if (event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY) {
@@ -65,7 +65,7 @@ public final class CircuitEncounter implements Listener {
                         entityId = packet.getEntityId();
                     }
                 }
-                if (entityId < 0) return;
+                if (entityId == Integer.MIN_VALUE) return;
 
                 Encounter encounter = byNpcId.get(entityId);
                 if (encounter == null) return;
