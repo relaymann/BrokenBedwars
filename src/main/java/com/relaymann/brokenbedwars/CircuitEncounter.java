@@ -153,6 +153,7 @@ public final class CircuitEncounter implements Listener {
         if (channel == null) return;
         try {
             npc.spawn(channel);
+            npc.updateEquipment();
         } catch (RuntimeException exception) {
             plugin.getLogger().fine("Could not spawn Circuit's player disguise for "
                     + viewer.getName() + ": " + exception.getMessage());
