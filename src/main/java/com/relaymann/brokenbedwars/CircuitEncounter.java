@@ -31,6 +31,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -45,7 +47,8 @@ public final class CircuitEncounter implements Listener {
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, Encounter> encounters = new HashMap<>();
     private final Map<String, BukkitTask> spawnTasks = new HashMap<>();
-    private final java.util.Set<String> firstSpawnCompleted = new java.util.HashSet<>();
+    private final Set<String> firstSpawnCompleted = new HashSet<>();
+    private final Set<String> warnedNoSafeSpawn = new HashSet<>();
     private final Map<Integer, Encounter> byNpcId = new ConcurrentHashMap<>();
     private final Map<UUID, Encounter> byHostId = new HashMap<>();
     private final PacketListenerAbstract packetListener;
@@ -81,11 +84,12 @@ public final class CircuitEncounter implements Listener {
     public void start(String arena, MatchProfile profile, List<Player> participants,
                       BooleanSupplier matchActive) {
         stop(arena);
+        migrateDefaultConfigValues();
         if (profile.phase() == AnomalyPhase.NORMAL
                 || !plugin.getConfig().getBoolean("circuit.enabled", true)) return;
 
-        long initial = Math.max(100L,
-                plugin.getConfig().getLong("circuit.initial-delay-ticks", 200L));
+        long initial = Math.max(40L,
+                plugin.getConfig().getLong("circuit.initial-delay-ticks", 100L));
         schedule(arena, profile, participants, matchActive, initial);
     }
 
@@ -126,11 +130,41 @@ public final class CircuitEncounter implements Listener {
         if (previous != null) previous.cancel();
     }
 
+
+    private void migrateDefaultConfigValues() {
+        boolean changed = false;
+        changed |= migrateLong("circuit.initial-delay-ticks", 200L, 100L);
+        changed |= migrateLong("circuit.interval-ticks", 900L, 600L);
+        changed |= migrateLong("circuit.interval-jitter-ticks", 200L, 100L);
+        changed |= migrateLong("circuit.disguise-lifetime-ticks", 700L, 800L);
+        changed |= migrateDouble("circuit.spawn-chance.unusual", 0.40, 0.75);
+        changed |= migrateDouble("circuit.spawn-chance.disturbed", 0.55, 0.90);
+        changed |= migrateDouble("circuit.spawn-chance.corrupted", 0.70, 1.00);
+        changed |= migrateDouble("circuit.spawn-chance.broken", 0.85, 1.00);
+        if (changed) plugin.saveConfig();
+    }
+
+    private boolean migrateLong(String path, long previousDefault, long newDefault) {
+        if (!plugin.getConfig().contains(path)) return false;
+        long current = plugin.getConfig().getLong(path);
+        if (current != previousDefault) return false;
+        plugin.getConfig().set(path, newDefault);
+        return true;
+    }
+
+    private boolean migrateDouble(String path, double previousDefault, double newDefault) {
+        if (!plugin.getConfig().contains(path)) return false;
+        double current = plugin.getConfig().getDouble(path);
+        if (Math.abs(current - previousDefault) > 0.000001) return false;
+        plugin.getConfig().set(path, newDefault);
+        return true;
+    }
+
     private long nextSpawnDelay() {
         long interval = Math.max(400L,
-                plugin.getConfig().getLong("circuit.interval-ticks", 900L));
+                plugin.getConfig().getLong("circuit.interval-ticks", 600L));
         long jitter = Math.max(0L,
-                plugin.getConfig().getLong("circuit.interval-jitter-ticks", 200L));
+                plugin.getConfig().getLong("circuit.interval-jitter-ticks", 100L));
         if (jitter == 0L) return interval;
         long minimum = Math.max(100L, interval - jitter);
         long maximum = Math.max(minimum, interval + jitter);
@@ -190,6 +224,7 @@ public final class CircuitEncounter implements Listener {
             encounter.channels.put(viewer.getUniqueId(), channel);
             encounters.put(arena, encounter);
             byNpcId.put(npc.getId(), encounter);
+            warnedNoSafeSpawn.remove(arena);
 
             long tabDelay = Math.max(1L,
                     plugin.getConfig().getLong("circuit.tab-list-removal-ticks", 20L));
@@ -197,7 +232,7 @@ public final class CircuitEncounter implements Listener {
                     () -> removeDisguiseFromTab(encounter), tabDelay);
 
             long lifetime = Math.max(100L,
-                    plugin.getConfig().getLong("circuit.disguise-lifetime-ticks", 700L));
+                    plugin.getConfig().getLong("circuit.disguise-lifetime-ticks", 800L));
             encounter.monitorTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
                 if (encounter.removed || encounter.revealed || !matchActive.getAsBoolean()
                         || !viewer.isOnline() || viewer.isDead()
@@ -546,6 +581,7 @@ public final class CircuitEncounter implements Listener {
         BukkitTask task = spawnTasks.remove(arena);
         if (task != null) task.cancel();
         firstSpawnCompleted.remove(arena);
+        warnedNoSafeSpawn.remove(arena);
         Encounter encounter = encounters.get(arena);
         if (encounter != null) remove(encounter);
     }
@@ -561,10 +597,10 @@ public final class CircuitEncounter implements Listener {
         String key = phase.name().toLowerCase(java.util.Locale.ROOT);
         double fallback = switch (phase) {
             case NORMAL -> 0.0;
-            case UNUSUAL -> 0.40;
-            case DISTURBED -> 0.55;
-            case CORRUPTED -> 0.70;
-            case BROKEN -> 0.85;
+            case UNUSUAL -> 0.75;
+            case DISTURBED -> 0.90;
+            case CORRUPTED -> 1.00;
+            case BROKEN -> 1.00;
         };
         double configured = plugin.getConfig().getDouble("circuit.spawn-chance." + key, fallback);
         if (!Double.isFinite(configured)) return fallback;
