@@ -238,11 +238,11 @@ tasks.register('verifyBundledModels') {
                             || face.uv.any { !(it instanceof Number) || !Double.isFinite(it.doubleValue()) }) {
                         throw new GradleException("${modelFile.name} has a face without valid per-face UV coordinates.")
                     }
-                    def texture = model.textures[face.texture instanceof Number ? face.texture.intValue() : -1]
                     if (!(face.texture instanceof Number) || face.texture.intValue() < 0
                             || face.texture.intValue() >= model.textures.size()) {
                         throw new GradleException("${modelFile.name} references a missing texture on face ${faceName}.")
                     }
+                    def texture = model.textures[face.texture.intValue()]
                     def textureWidth = texture.width instanceof Number ? texture.width.intValue() : model.resolution.width.intValue()
                     def textureHeight = texture.height instanceof Number ? texture.height.intValue() : model.resolution.height.intValue()
                     if (face.uv[0].doubleValue() < 0 || face.uv[2].doubleValue() > textureWidth
