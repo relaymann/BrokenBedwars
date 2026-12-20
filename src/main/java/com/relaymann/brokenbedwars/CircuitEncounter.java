@@ -101,9 +101,12 @@ public final class CircuitEncounter implements Listener {
                 stop(arena);
                 return;
             }
+
             Encounter existing = encounters.get(arena);
             if (existing != null && !existing.removed) {
-                schedule(arena, profile, participants, matchActive, nextSpawnDelay());
+                // Keep polling while the disguise/reveal is active. Do not add another full
+                // encounter interval after noticing that Circuit is already present.
+                schedule(arena, profile, participants, matchActive, activeCheckDelay());
                 return;
             }
 
@@ -119,12 +122,21 @@ public final class CircuitEncounter implements Listener {
                     && spawn(arena, online, matchActive);
             if (spawned) firstSpawnCompleted.add(arena);
 
-            long retryDelay = Math.max(40L,
-                    plugin.getConfig().getLong("circuit.failed-spawn-retry-ticks", 100L));
-            long nextDelay = online.isEmpty() || (firstAttempt && !spawned)
-                    ? retryDelay : nextSpawnDelay();
+            long retryDelay = Math.max(20L,
+                    plugin.getConfig().getLong("circuit.failed-spawn-retry-ticks", 40L));
+            long nextDelay;
+            if (spawned) {
+                // Start checking for the next encounter while this one is active, so a new
+                // disguise can appear shortly after the current one expires or is resolved.
+                nextDelay = activeCheckDelay();
+            } else if (online.isEmpty() || shouldAttempt) {
+                // Empty matches and genuine spawn failures are retried quickly.
+                nextDelay = retryDelay;
+            } else {
+                nextDelay = nextSpawnDelay();
+            }
             schedule(arena, profile, participants, matchActive, nextDelay);
-        }, delay);
+        }, Math.max(1L, delay));
 
         BukkitTask previous = spawnTasks.put(arena, task);
         if (previous != null) previous.cancel();
@@ -133,40 +145,53 @@ public final class CircuitEncounter implements Listener {
 
     private void migrateDefaultConfigValues() {
         boolean changed = false;
-        changed |= migrateLong("circuit.initial-delay-ticks", 200L, 100L);
-        changed |= migrateLong("circuit.interval-ticks", 900L, 600L);
-        changed |= migrateLong("circuit.interval-jitter-ticks", 200L, 100L);
-        changed |= migrateLong("circuit.disguise-lifetime-ticks", 700L, 800L);
-        changed |= migrateDouble("circuit.spawn-chance.unusual", 0.40, 0.75);
-        changed |= migrateDouble("circuit.spawn-chance.disturbed", 0.55, 0.90);
-        changed |= migrateDouble("circuit.spawn-chance.corrupted", 0.70, 1.00);
-        changed |= migrateDouble("circuit.spawn-chance.broken", 0.85, 1.00);
+        changed |= migrateLong("circuit.initial-delay-ticks", 40L, 200L, 100L);
+        changed |= migrateLong("circuit.failed-spawn-retry-ticks", 40L, 100L);
+        changed |= migrateLong("circuit.interval-ticks", 200L, 900L, 600L);
+        changed |= migrateLong("circuit.interval-jitter-ticks", 40L, 200L, 100L);
+        changed |= migrateLong("circuit.disguise-lifetime-ticks", 300L, 700L, 800L);
+        changed |= migrateDouble("circuit.spawn-chance.unusual", 1.00, 0.40, 0.75);
+        changed |= migrateDouble("circuit.spawn-chance.disturbed", 1.00, 0.55, 0.90);
+        changed |= migrateDouble("circuit.spawn-chance.corrupted", 1.00, 0.70);
+        changed |= migrateDouble("circuit.spawn-chance.broken", 1.00, 0.85);
         if (changed) plugin.saveConfig();
     }
 
-    private boolean migrateLong(String path, long previousDefault, long newDefault) {
+    private boolean migrateLong(String path, long newDefault, long... previousDefaults) {
         if (!plugin.getConfig().contains(path)) return false;
         long current = plugin.getConfig().getLong(path);
-        if (current != previousDefault) return false;
-        plugin.getConfig().set(path, newDefault);
-        return true;
+        for (long previousDefault : previousDefaults) {
+            if (current == previousDefault) {
+                plugin.getConfig().set(path, newDefault);
+                return true;
+            }
+        }
+        return false;
     }
 
-    private boolean migrateDouble(String path, double previousDefault, double newDefault) {
+    private boolean migrateDouble(String path, double newDefault, double... previousDefaults) {
         if (!plugin.getConfig().contains(path)) return false;
         double current = plugin.getConfig().getDouble(path);
-        if (Math.abs(current - previousDefault) > 0.000001) return false;
-        plugin.getConfig().set(path, newDefault);
-        return true;
+        for (double previousDefault : previousDefaults) {
+            if (Math.abs(current - previousDefault) <= 0.000001) {
+                plugin.getConfig().set(path, newDefault);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private long activeCheckDelay() {
+        return Math.max(5L, plugin.getConfig().getLong("circuit.active-check-interval-ticks", 20L));
     }
 
     private long nextSpawnDelay() {
-        long interval = Math.max(400L,
-                plugin.getConfig().getLong("circuit.interval-ticks", 600L));
+        long interval = Math.max(20L,
+                plugin.getConfig().getLong("circuit.interval-ticks", 200L));
         long jitter = Math.max(0L,
-                plugin.getConfig().getLong("circuit.interval-jitter-ticks", 100L));
+                plugin.getConfig().getLong("circuit.interval-jitter-ticks", 40L));
         if (jitter == 0L) return interval;
-        long minimum = Math.max(100L, interval - jitter);
+        long minimum = Math.max(20L, interval - jitter);
         long maximum = Math.max(minimum, interval + jitter);
         return ThreadLocalRandom.current().nextLong(minimum, maximum + 1L);
     }
