@@ -44,6 +44,7 @@ public final class CircuitEncounter implements Listener {
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, Encounter> encounters = new HashMap<>();
     private final Map<String, BukkitTask> spawnTasks = new HashMap<>();
+    private final java.util.Set<String> firstSpawnCompleted = new java.util.HashSet<>();
     private final Map<Integer, Encounter> byNpcId = new ConcurrentHashMap<>();
     private final Map<UUID, Encounter> byHostId = new HashMap<>();
     private final PacketListenerAbstract packetListener;
@@ -105,12 +106,19 @@ public final class CircuitEncounter implements Listener {
                     .filter(player -> player != null && player.isOnline() && !player.isDead()
                             && player.getGameMode() != org.bukkit.GameMode.SPECTATOR)
                     .toList();
-            if (!online.isEmpty()
-                    && ThreadLocalRandom.current().nextDouble() < spawnChance(profile.phase())) {
-                spawn(arena, online, matchActive);
-            }
 
-            schedule(arena, profile, participants, matchActive, nextSpawnDelay());
+            boolean firstAttempt = !firstSpawnCompleted.contains(arena);
+            boolean shouldAttempt = firstAttempt
+                    || ThreadLocalRandom.current().nextDouble() < spawnChance(profile.phase());
+            boolean spawned = !online.isEmpty() && shouldAttempt
+                    && spawn(arena, online, matchActive);
+            if (spawned) firstSpawnCompleted.add(arena);
+
+            long retryDelay = Math.max(40L,
+                    plugin.getConfig().getLong("circuit.failed-spawn-retry-ticks", 100L));
+            long nextDelay = online.isEmpty() || (firstAttempt && !spawned)
+                    ? retryDelay : nextSpawnDelay();
+            schedule(arena, profile, participants, matchActive, nextDelay);
         }, delay);
 
         BukkitTask previous = spawnTasks.put(arena, task);
@@ -492,6 +500,7 @@ public final class CircuitEncounter implements Listener {
     public void stop(String arena) {
         BukkitTask task = spawnTasks.remove(arena);
         if (task != null) task.cancel();
+        firstSpawnCompleted.remove(arena);
         Encounter encounter = encounters.get(arena);
         if (encounter != null) remove(encounter);
     }
