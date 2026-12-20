@@ -35,11 +35,11 @@ null:
 
 circuit:
   enabled: true
-  initial-delay-ticks: 200
+  initial-delay-ticks: 100
   failed-spawn-retry-ticks: 100
-  interval-ticks: 900
-  interval-jitter-ticks: 200
-  disguise-lifetime-ticks: 700
+  interval-ticks: 600
+  interval-jitter-ticks: 100
+  disguise-lifetime-ticks: 800
   tab-list-removal-ticks: 20
   chase-speed: 0.52
   chase-follow-range: 256.0
@@ -47,10 +47,10 @@ circuit:
   swim-speed-multiplier: 1.35
   climb-jump-velocity: 0.58
   spawn-chance:
-    unusual: 0.40
-    disturbed: 0.55
-    corrupted: 0.70
-    broken: 0.85
+    unusual: 0.75
+    disturbed: 0.90
+    corrupted: 1.00
+    broken: 1.00
 
 false-players:
   enabled: true
