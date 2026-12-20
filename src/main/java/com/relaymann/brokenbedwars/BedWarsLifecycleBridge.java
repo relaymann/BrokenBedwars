@@ -197,6 +197,8 @@ public final class BedWarsLifecycleBridge {
                     npcShopkeeperVoiceController.stop(id);
                     nullStalker.stop(id);
                     falsePlayerApparition.stop(id);
+                    circuitEncounter.stop(id);
+                    matchAtmosphere.stop(id);
                     if (plugin.getModelEngineBridge() != null) plugin.getModelEngineBridge().cleanupMatch(id);
                     BukkitTask idleBrokenTask = scheduledBrokenEvents.remove(id);
                     if (idleBrokenTask != null) idleBrokenTask.cancel();
