@@ -47,11 +47,6 @@ circuit:
   fast-intro-ticks: 60
   swim-speed-multiplier: 1.35
   climb-jump-velocity: 0.58
-  spawn-chance:
-    unusual: 1.00
-    disturbed: 1.00
-    corrupted: 1.00
-    broken: 1.00
 
 false-players:
   enabled: true
