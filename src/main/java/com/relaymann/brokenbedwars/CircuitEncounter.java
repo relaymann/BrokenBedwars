@@ -84,7 +84,7 @@ public final class CircuitEncounter implements Listener {
                 || !plugin.getConfig().getBoolean("circuit.enabled", true)) return;
 
         long initial = Math.max(100L,
-                plugin.getConfig().getLong("circuit.initial-delay-ticks", 600L));
+                plugin.getConfig().getLong("circuit.initial-delay-ticks", 200L));
         schedule(arena, profile, participants, matchActive, initial);
     }
 
@@ -127,9 +127,9 @@ public final class CircuitEncounter implements Listener {
 
     private long nextSpawnDelay() {
         long interval = Math.max(400L,
-                plugin.getConfig().getLong("circuit.interval-ticks", 1800L));
+                plugin.getConfig().getLong("circuit.interval-ticks", 900L));
         long jitter = Math.max(0L,
-                plugin.getConfig().getLong("circuit.interval-jitter-ticks", 400L));
+                plugin.getConfig().getLong("circuit.interval-jitter-ticks", 200L));
         if (jitter == 0L) return interval;
         long minimum = Math.max(100L, interval - jitter);
         long maximum = Math.max(minimum, interval + jitter);
@@ -528,6 +528,7 @@ public final class CircuitEncounter implements Listener {
     public void stopAll() {
         for (String arena : new ArrayList<>(spawnTasks.keySet())) stop(arena);
         for (Encounter encounter : new ArrayList<>(encounters.values())) remove(encounter);
+        firstSpawnCompleted.clear();
         PacketEvents.getAPI().getEventManager().unregisterListener(packetListener);
     }
 
@@ -535,10 +536,10 @@ public final class CircuitEncounter implements Listener {
         String key = phase.name().toLowerCase(java.util.Locale.ROOT);
         double fallback = switch (phase) {
             case NORMAL -> 0.0;
-            case UNUSUAL -> 0.10;
-            case DISTURBED -> 0.18;
-            case CORRUPTED -> 0.28;
-            case BROKEN -> 0.40;
+            case UNUSUAL -> 0.40;
+            case DISTURBED -> 0.55;
+            case CORRUPTED -> 0.70;
+            case BROKEN -> 0.85;
         };
         double configured = plugin.getConfig().getDouble("circuit.spawn-chance." + key, fallback);
         if (!Double.isFinite(configured)) return fallback;
