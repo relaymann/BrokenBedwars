@@ -31,6 +31,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -38,13 +40,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
 public final class CircuitEncounter implements Listener {
-    private static final AtomicInteger NEXT_NPC_ID = new AtomicInteger(-1_300_000_000);
+    private static final AtomicInteger NEXT_NPC_ID = new AtomicInteger(1_700_000_000);
+    private static final int SPAWN_POSITION_ATTEMPTS = 24;
     private static final long TICKS_PER_SECOND = 20L;
 
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, Encounter> encounters = new HashMap<>();
     private final Map<String, BukkitTask> spawnTasks = new HashMap<>();
-    private final java.util.Set<String> firstSpawnCompleted = new java.util.HashSet<>();
+    private final Set<String> firstSpawnCompleted = new HashSet<>();
+    private final Set<String> warnedNoSafeSpawn = new HashSet<>();
     private final Map<Integer, Encounter> byNpcId = new ConcurrentHashMap<>();
     private final Map<UUID, Encounter> byHostId = new HashMap<>();
     private final PacketListenerAbstract packetListener;
@@ -80,11 +84,12 @@ public final class CircuitEncounter implements Listener {
     public void start(String arena, MatchProfile profile, List<Player> participants,
                       BooleanSupplier matchActive) {
         stop(arena);
+        migrateDefaultConfigValues();
         if (profile.phase() == AnomalyPhase.NORMAL
                 || !plugin.getConfig().getBoolean("circuit.enabled", true)) return;
 
-        long initial = Math.max(100L,
-                plugin.getConfig().getLong("circuit.initial-delay-ticks", 200L));
+        long initial = Math.max(40L,
+                plugin.getConfig().getLong("circuit.initial-delay-ticks", 100L));
         schedule(arena, profile, participants, matchActive, initial);
     }
 
@@ -125,11 +130,41 @@ public final class CircuitEncounter implements Listener {
         if (previous != null) previous.cancel();
     }
 
+
+    private void migrateDefaultConfigValues() {
+        boolean changed = false;
+        changed |= migrateLong("circuit.initial-delay-ticks", 200L, 100L);
+        changed |= migrateLong("circuit.interval-ticks", 900L, 600L);
+        changed |= migrateLong("circuit.interval-jitter-ticks", 200L, 100L);
+        changed |= migrateLong("circuit.disguise-lifetime-ticks", 700L, 800L);
+        changed |= migrateDouble("circuit.spawn-chance.unusual", 0.40, 0.75);
+        changed |= migrateDouble("circuit.spawn-chance.disturbed", 0.55, 0.90);
+        changed |= migrateDouble("circuit.spawn-chance.corrupted", 0.70, 1.00);
+        changed |= migrateDouble("circuit.spawn-chance.broken", 0.85, 1.00);
+        if (changed) plugin.saveConfig();
+    }
+
+    private boolean migrateLong(String path, long previousDefault, long newDefault) {
+        if (!plugin.getConfig().contains(path)) return false;
+        long current = plugin.getConfig().getLong(path);
+        if (current != previousDefault) return false;
+        plugin.getConfig().set(path, newDefault);
+        return true;
+    }
+
+    private boolean migrateDouble(String path, double previousDefault, double newDefault) {
+        if (!plugin.getConfig().contains(path)) return false;
+        double current = plugin.getConfig().getDouble(path);
+        if (Math.abs(current - previousDefault) > 0.000001) return false;
+        plugin.getConfig().set(path, newDefault);
+        return true;
+    }
+
     private long nextSpawnDelay() {
         long interval = Math.max(400L,
-                plugin.getConfig().getLong("circuit.interval-ticks", 900L));
+                plugin.getConfig().getLong("circuit.interval-ticks", 600L));
         long jitter = Math.max(0L,
-                plugin.getConfig().getLong("circuit.interval-jitter-ticks", 200L));
+                plugin.getConfig().getLong("circuit.interval-jitter-ticks", 100L));
         if (jitter == 0L) return interval;
         long minimum = Math.max(100L, interval - jitter);
         long maximum = Math.max(minimum, interval + jitter);
@@ -189,6 +224,7 @@ public final class CircuitEncounter implements Listener {
             encounter.channels.put(viewer.getUniqueId(), channel);
             encounters.put(arena, encounter);
             byNpcId.put(npc.getId(), encounter);
+            warnedNoSafeSpawn.remove(arena);
 
             long tabDelay = Math.max(1L,
                     plugin.getConfig().getLong("circuit.tab-list-removal-ticks", 20L));
@@ -196,7 +232,7 @@ public final class CircuitEncounter implements Listener {
                     () -> removeDisguiseFromTab(encounter), tabDelay);
 
             long lifetime = Math.max(100L,
-                    plugin.getConfig().getLong("circuit.disguise-lifetime-ticks", 700L));
+                    plugin.getConfig().getLong("circuit.disguise-lifetime-ticks", 800L));
             encounter.monitorTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
                 if (encounter.removed || encounter.revealed || !matchActive.getAsBoolean()
                         || !viewer.isOnline() || viewer.isDead()
@@ -254,26 +290,49 @@ public final class CircuitEncounter implements Listener {
 
     private Location findSpawnLocation(Player viewer) {
         Location origin = viewer.getLocation();
-        int startAngle = ThreadLocalRandom.current().nextInt(16);
-        for (int attempt = 0; attempt < 16; attempt++) {
-            double angle = Math.PI * 2.0 * ((startAngle + attempt) % 16) / 16.0;
-            Vector direction = new Vector(-Math.sin(angle), 0.0, Math.cos(angle));
-            double distance = ThreadLocalRandom.current().nextDouble(6.0, 11.0);
-            Location base = origin.clone().add(direction.multiply(distance));
-            base.setY(origin.getY());
-            if (!base.getWorld().isChunkLoaded(base.getBlockX() >> 4, base.getBlockZ() >> 4)) continue;
+        var world = origin.getWorld();
+        if (world == null) return null;
 
-            for (int offset = 3; offset >= -6; offset--) {
-                Location candidate = base.clone().add(0.0, offset, 0.0);
-                Block feet = candidate.getBlock();
-                Block body = candidate.clone().add(0, 1, 0).getBlock();
-                Block head = candidate.clone().add(0, 2, 0).getBlock();
-                Block floor = candidate.clone().add(0, -1, 0).getBlock();
-                if (feet.isPassable() && body.isPassable() && head.isPassable()
-                        && !feet.isLiquid() && !body.isLiquid() && !head.isLiquid()
-                        && floor.getType().isSolid()) {
-                    candidate.setDirection(origin.toVector().subtract(candidate.toVector()));
-                    return candidate;
+        Vector forward = viewer.getEyeLocation().getDirection().setY(0.0);
+        if (forward.lengthSquared() < 0.001) {
+            forward = new Vector(0.0, 0.0, 1.0);
+        } else {
+            forward.normalize();
+        }
+
+        // Search several progressively closer rings so Circuit can spawn on compact BedWars islands.
+        double[] distances = {10.0, 8.0, 6.0, 4.5, 3.25};
+        double startAngle = ThreadLocalRandom.current().nextDouble(0.0, 360.0);
+        for (double distance : distances) {
+            for (int attempt = 0; attempt < SPAWN_POSITION_ATTEMPTS; attempt++) {
+                double angle = Math.toRadians(startAngle + attempt * (360.0 / SPAWN_POSITION_ATTEMPTS));
+                Vector direction = forward.clone().rotateAroundY(angle).normalize();
+                Location base = origin.clone().add(direction.multiply(distance));
+                base.setY(origin.getY());
+
+                if (!world.getWorldBorder().isInside(base)
+                        || !world.isChunkLoaded(base.getBlockX() >> 4, base.getBlockZ() >> 4)) {
+                    continue;
+                }
+
+                for (int offset = 3; offset >= -6; offset--) {
+                    Location candidate = base.clone().add(0.0, offset, 0.0);
+                    if (candidate.getBlockY() <= world.getMinHeight()
+                            || candidate.getBlockY() + 2 >= world.getMaxHeight()
+                            || !world.getWorldBorder().isInside(candidate)) {
+                        continue;
+                    }
+
+                    Block feet = candidate.getBlock();
+                    Block body = candidate.clone().add(0, 1, 0).getBlock();
+                    Block head = candidate.clone().add(0, 2, 0).getBlock();
+                    Block floor = candidate.clone().add(0, -1, 0).getBlock();
+                    if (feet.isPassable() && body.isPassable() && head.isPassable()
+                            && !feet.isLiquid() && !body.isLiquid() && !head.isLiquid()
+                            && floor.getType().isSolid()) {
+                        candidate.setDirection(origin.toVector().subtract(candidate.toVector()));
+                        return candidate;
+                    }
                 }
             }
         }
@@ -522,6 +581,7 @@ public final class CircuitEncounter implements Listener {
         BukkitTask task = spawnTasks.remove(arena);
         if (task != null) task.cancel();
         firstSpawnCompleted.remove(arena);
+        warnedNoSafeSpawn.remove(arena);
         Encounter encounter = encounters.get(arena);
         if (encounter != null) remove(encounter);
     }
@@ -537,10 +597,10 @@ public final class CircuitEncounter implements Listener {
         String key = phase.name().toLowerCase(java.util.Locale.ROOT);
         double fallback = switch (phase) {
             case NORMAL -> 0.0;
-            case UNUSUAL -> 0.40;
-            case DISTURBED -> 0.55;
-            case CORRUPTED -> 0.70;
-            case BROKEN -> 0.85;
+            case UNUSUAL -> 0.75;
+            case DISTURBED -> 0.90;
+            case CORRUPTED -> 1.00;
+            case BROKEN -> 1.00;
         };
         double configured = plugin.getConfig().getDouble("circuit.spawn-chance." + key, fallback);
         if (!Double.isFinite(configured)) return fallback;
