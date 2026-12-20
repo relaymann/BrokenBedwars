@@ -200,21 +200,56 @@ tasks.register('verifyBundledModels') {
                 if (!source.startsWith('data:image/') || !source.contains(';base64,')) {
                     throw new GradleException("${modelFile.name} has a texture that is not embedded as base64.")
                 }
+                byte[] imageBytes
                 try {
-                    java.util.Base64.decoder.decode(source.substring(source.indexOf(';base64,') + 8))
+                    imageBytes = java.util.Base64.decoder.decode(
+                            source.substring(source.indexOf(';base64,') + 8))
                 } catch (IllegalArgumentException exception) {
                     throw new GradleException("${modelFile.name} contains invalid embedded texture data.", exception)
+                }
+                def image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(imageBytes))
+                if (image == null) {
+                    throw new GradleException("${modelFile.name} contains an unreadable embedded texture.")
+                }
+                if (texture.width instanceof Number && texture.width.intValue() != image.width) {
+                    throw new GradleException("${modelFile.name} texture width metadata does not match its image.")
+                }
+                if (texture.height instanceof Number && texture.height.intValue() != image.height) {
+                    throw new GradleException("${modelFile.name} texture height metadata does not match its image.")
                 }
             }
 
             model.elements.each { element ->
+                if (!(element.from instanceof List) || !(element.to instanceof List)
+                        || element.from.size() != 3 || element.to.size() != 3) {
+                    throw new GradleException("${modelFile.name} contains an element without valid 3D bounds.")
+                }
+                (0..2).each { axis ->
+                    def lower = element.from[axis]
+                    def upper = element.to[axis]
+                    if (!(lower instanceof Number) || !(upper instanceof Number)
+                            || !Double.isFinite(lower.doubleValue()) || !Double.isFinite(upper.doubleValue())
+                            || lower.doubleValue() >= upper.doubleValue()) {
+                        throw new GradleException("${modelFile.name} element '${element.name}' has reversed or invalid bounds on axis ${axis}.")
+                    }
+                }
                 (element.faces ?: [:]).each { faceName, face ->
-                    if (!(face.uv instanceof List) || face.uv.size() != 4) {
+                    if (!(face.uv instanceof List) || face.uv.size() != 4
+                            || face.uv.any { !(it instanceof Number) || !Double.isFinite(it.doubleValue()) }) {
                         throw new GradleException("${modelFile.name} has a face without valid per-face UV coordinates.")
                     }
+                    def texture = model.textures[face.texture instanceof Number ? face.texture.intValue() : -1]
                     if (!(face.texture instanceof Number) || face.texture.intValue() < 0
                             || face.texture.intValue() >= model.textures.size()) {
                         throw new GradleException("${modelFile.name} references a missing texture on face ${faceName}.")
+                    }
+                    def textureWidth = texture.width instanceof Number ? texture.width.intValue() : model.resolution.width.intValue()
+                    def textureHeight = texture.height instanceof Number ? texture.height.intValue() : model.resolution.height.intValue()
+                    if (face.uv[0].doubleValue() < 0 || face.uv[2].doubleValue() > textureWidth
+                            || face.uv[1].doubleValue() < 0 || face.uv[3].doubleValue() > textureHeight
+                            || face.uv[0].doubleValue() > face.uv[2].doubleValue()
+                            || face.uv[1].doubleValue() > face.uv[3].doubleValue()) {
+                        throw new GradleException("${modelFile.name} element '${element.name}' has UV coordinates outside its texture on face ${faceName}.")
                     }
                 }
             }
