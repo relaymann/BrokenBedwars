@@ -10,6 +10,7 @@ import io.github.retrooper.packetevents.util.SpigotConversionUtil;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitTask;
@@ -24,7 +25,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
 public final class FalsePlayerApparition {
-    private static final AtomicInteger NEXT_ENTITY_ID = new AtomicInteger(-1_500_000_000);
+    private static final AtomicInteger NEXT_ENTITY_ID = new AtomicInteger(1_500_000_000);
+    private static final int POSITION_ATTEMPTS = 24;
 
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, BukkitTask> matchTasks = new java.util.HashMap<>();
@@ -61,7 +63,15 @@ public final class FalsePlayerApparition {
 
             if (!activeApparitions.containsKey(arena)
                     && ThreadLocalRandom.current().nextDouble() < spawnChance(profile.phase())) {
-                spawnForRandomParticipant(arena, profile, participants, matchStillActive);
+                boolean spawned = spawnForRandomParticipant(arena, profile, participants, matchStillActive);
+                if (!spawned) {
+                    long retry = Math.max(20L,
+                            plugin.getConfig().getLong("false-players.failed-spawn-retry-ticks", 100L));
+                    plugin.getLogger().fine("False-player spawn for arena " + arena
+                            + " failed; retrying in " + retry + " ticks.");
+                    scheduleNext(arena, profile, participants, matchStillActive, retry);
+                    return;
+                }
             }
 
             long minimum = Math.max(1L,
@@ -74,25 +84,33 @@ public final class FalsePlayerApparition {
         matchTasks.put(arena, task);
     }
 
-    private void spawnForRandomParticipant(String arena, MatchProfile profile, List<Player> participants,
-                                           BooleanSupplier matchStillActive) {
+    private boolean spawnForRandomParticipant(String arena, MatchProfile profile, List<Player> participants,
+                                              BooleanSupplier matchStillActive) {
+        if (!matchStillActive.getAsBoolean()) return false;
+
         List<Player> viewers = participants.stream()
-                .filter(player -> player != null && player.isOnline())
+                .filter(player -> player != null && player.isOnline() && !player.isDead())
                 .toList();
-        if (viewers.isEmpty()) return;
+        if (viewers.isEmpty()) return false;
 
         Player viewer = viewers.get(ThreadLocalRandom.current().nextInt(viewers.size()));
         Player skinSource = chooseSkinSource(viewers);
-        if (skinSource == null) return;
+        if (skinSource == null || !skinSource.isOnline()) return false;
 
         Location location = findSpawnLocation(viewer, profile.phase());
-        if (location == null) return;
+        if (location == null) return false;
 
-        List<TextureProperty> textures = skinSource.getPlayerProfile().getProperties().stream()
-                .filter(property -> "textures".equals(property.getName()))
-                .map(property -> new TextureProperty(
-                        property.getName(), property.getValue(), property.getSignature()))
-                .toList();
+        List<TextureProperty> textures;
+        try {
+            textures = skinSource.getPlayerProfile().getProperties().stream()
+                    .filter(property -> "textures".equals(property.getName()))
+                    .map(property -> new TextureProperty(
+                            property.getName(), property.getValue(), property.getSignature()))
+                    .toList();
+        } catch (RuntimeException exception) {
+            plugin.getLogger().fine("Could not read skin profile for false player: " + exception.getMessage());
+            return false;
+        }
 
         String fakeName = skinSource.getName();
         UserProfile fakeProfile = new UserProfile(UUID.randomUUID(), fakeName, new ArrayList<>(textures));
@@ -100,15 +118,27 @@ public final class FalsePlayerApparition {
                 GameMode.SURVIVAL, Component.text(fakeName), null, null, null);
         npc.setLocation(SpigotConversionUtil.fromBukkitLocation(location));
 
-        Object channel = PacketEvents.getAPI().getPlayerManager().getChannel(viewer);
-        if (channel == null) return;
+        final Object channel;
+        try {
+            channel = PacketEvents.getAPI().getPlayerManager().getChannel(viewer);
+        } catch (RuntimeException exception) {
+            plugin.getLogger().fine("PacketEvents could not obtain a channel for " + viewer.getName()
+                    + ": " + exception.getMessage());
+            return false;
+        }
+        if (channel == null || !viewer.isOnline() || !matchStillActive.getAsBoolean()) return false;
 
         try {
             npc.spawn(channel);
         } catch (RuntimeException exception) {
+            try {
+                npc.despawn(channel);
+            } catch (RuntimeException ignored) {
+                // A partially sent NPC is best-effort cleaned up before retrying.
+            }
             plugin.getLogger().fine("Could not send a false-player apparition to " + viewer.getName()
                     + ": " + exception.getMessage());
-            return;
+            return false;
         }
 
         Apparition apparition = new Apparition(viewer, location, npc, channel);
@@ -142,14 +172,19 @@ public final class FalsePlayerApparition {
         }, 2L, 2L);
         apparition.lifetimeTask = Bukkit.getScheduler().runTaskLater(plugin,
                 () -> remove(arena, apparition), lifetime);
+        return true;
     }
 
     private Player chooseSkinSource(List<Player> participants) {
         List<Player> withTextures = new ArrayList<>();
         for (Player player : participants) {
-            if (player.getPlayerProfile().getProperties().stream()
-                    .anyMatch(property -> "textures".equals(property.getName()))) {
-                withTextures.add(player);
+            try {
+                if (player.getPlayerProfile().getProperties().stream()
+                        .anyMatch(property -> "textures".equals(property.getName()))) {
+                    withTextures.add(player);
+                }
+            } catch (RuntimeException ignored) {
+                // Players without a readable texture profile remain eligible as viewers.
             }
         }
         List<Player> candidates = withTextures.isEmpty() ? participants : withTextures;
@@ -159,6 +194,9 @@ public final class FalsePlayerApparition {
 
     private Location findSpawnLocation(Player viewer, AnomalyPhase phase) {
         Location origin = viewer.getLocation();
+        World world = origin.getWorld();
+        if (world == null) return null;
+
         Vector forward = viewer.getEyeLocation().getDirection().setY(0);
         if (forward.lengthSquared() < 0.001) {
             forward = new Vector(0, 0, 1);
@@ -166,31 +204,45 @@ public final class FalsePlayerApparition {
             forward.normalize();
         }
 
-        double angle = Math.toRadians(ThreadLocalRandom.current().nextDouble(-24.0, 24.0));
-        Vector direction = forward.clone().rotateAroundY(angle).normalize();
-        double distance = switch (phase) {
+        double preferredDistance = switch (phase) {
             case UNUSUAL -> randomDistance(26.0, 35.0);
             case DISTURBED -> randomDistance(21.0, 30.0);
             case CORRUPTED -> randomDistance(15.0, 24.0);
             case BROKEN -> randomDistance(11.0, 19.0);
             case NORMAL -> 0.0;
         };
-        if (distance <= 0.0) return null;
+        if (preferredDistance <= 0.0) return null;
 
-        Location base = origin.clone().add(direction.multiply(distance));
-        base.setY(origin.getY());
-        if (!base.getWorld().isChunkLoaded(base.getBlockX() >> 4, base.getBlockZ() >> 4)) {
-            return null;
-        }
+        // Search a full ring, then progressively closer rings for compact BedWars islands.
+        for (int ring = 0; ring < 4; ring++) {
+            double distance = Math.max(5.0, preferredDistance - ring * 4.0);
+            double startAngle = ThreadLocalRandom.current().nextDouble(0.0, 360.0);
+            for (int attempt = 0; attempt < POSITION_ATTEMPTS; attempt++) {
+                double angle = Math.toRadians(startAngle + attempt * (360.0 / POSITION_ATTEMPTS));
+                Vector direction = forward.clone().rotateAroundY(angle).normalize();
+                Location base = origin.clone().add(direction.multiply(distance));
+                base.setY(origin.getY());
 
-        for (int offset = 2; offset >= -2; offset--) {
-            Location candidate = base.clone().add(0, offset, 0);
-            Block feet = candidate.getBlock();
-            Block head = candidate.clone().add(0, 1, 0).getBlock();
-            Block floor = candidate.clone().add(0, -1, 0).getBlock();
-            if (feet.isPassable() && head.isPassable() && !feet.isLiquid() && floor.isSolid()) {
-                candidate.setDirection(origin.toVector().subtract(candidate.toVector()));
-                return candidate;
+                if (!world.getWorldBorder().isInside(base)) continue;
+                if (!world.isChunkLoaded(base.getBlockX() >> 4, base.getBlockZ() >> 4)) continue;
+
+                for (int offset = 3; offset >= -3; offset--) {
+                    Location candidate = base.clone().add(0, offset, 0);
+                    if (candidate.getBlockY() <= world.getMinHeight()
+                            || candidate.getBlockY() + 1 >= world.getMaxHeight()
+                            || !world.getWorldBorder().isInside(candidate)) {
+                        continue;
+                    }
+
+                    Block feet = candidate.getBlock();
+                    Block head = candidate.clone().add(0, 1, 0).getBlock();
+                    Block floor = candidate.clone().add(0, -1, 0).getBlock();
+                    if (feet.isPassable() && head.isPassable()
+                            && !feet.isLiquid() && !head.isLiquid() && floor.isSolid()) {
+                        candidate.setDirection(origin.toVector().subtract(candidate.toVector()));
+                        return candidate;
+                    }
+                }
             }
         }
         return null;
