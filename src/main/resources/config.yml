@@ -61,6 +61,7 @@ false-players:
   vanish-distance: 7.0
   lifetime-ticks: 240
   tab-list-removal-ticks: 20
+  failed-spawn-retry-ticks: 100
 
 lighting:
   # Only active from Unusual onward. Torches are extinguished permanently for that match.

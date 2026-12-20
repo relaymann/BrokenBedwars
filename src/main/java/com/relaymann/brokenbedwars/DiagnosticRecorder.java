@@ -83,7 +83,7 @@ public final class DiagnosticRecorder extends Handler {
         } else {
             Path blueprints = modelEngine.getDataFolder().toPath().resolve("blueprints");
             lines.add("Blueprint directory: " + blueprints.toAbsolutePath());
-            for (String modelId : List.of("null", "the_broken_end")) {
+            for (String modelId : List.of("null", "the_broken_end", "circuit")) {
                 Path file = blueprints.resolve(modelId + ".bbmodel");
                 lines.add(modelId + " file: " + (Files.isRegularFile(file)
                         ? "PRESENT (" + safeSize(file) + " bytes)" : "MISSING"));
@@ -115,6 +115,12 @@ public final class DiagnosticRecorder extends Handler {
             lines.add("SHA-1: " + valueOr(distributor.getPublishedHash(), "none"));
             lines.add("Last failure: " + valueOr(distributor.getLastFailure(), "none"));
         }
+        lines.add("");
+        lines.add("FALSE PLAYER APPARITIONS");
+        lines.add("Enabled: " + plugin.getConfig().getBoolean("false-players.enabled", true));
+        lines.add("Initial delay: " + plugin.getConfig().getLong("false-players.initial-delay-min-ticks", 160L)
+                + "-" + plugin.getConfig().getLong("false-players.initial-delay-max-ticks", 300L) + " ticks");
+        lines.add("Failed-spawn retry: " + plugin.getConfig().getLong("false-players.failed-spawn-retry-ticks", 100L) + " ticks");
         lines.add("");
         lines.add("CONFIGURATION");
         lines.add("Config file exists: " + Files.isRegularFile(plugin.getDataFolder().toPath().resolve("config.yml")));
