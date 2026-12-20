@@ -38,7 +38,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
 public final class CircuitEncounter implements Listener {
-    private static final AtomicInteger NEXT_NPC_ID = new AtomicInteger(-1_300_000_000);
+    private static final AtomicInteger NEXT_NPC_ID = new AtomicInteger(1_700_000_000);
+    private static final int SPAWN_POSITION_ATTEMPTS = 24;
     private static final long TICKS_PER_SECOND = 20L;
 
     private final BrokenBedWarsPlugin plugin;
@@ -254,26 +255,49 @@ public final class CircuitEncounter implements Listener {
 
     private Location findSpawnLocation(Player viewer) {
         Location origin = viewer.getLocation();
-        int startAngle = ThreadLocalRandom.current().nextInt(16);
-        for (int attempt = 0; attempt < 16; attempt++) {
-            double angle = Math.PI * 2.0 * ((startAngle + attempt) % 16) / 16.0;
-            Vector direction = new Vector(-Math.sin(angle), 0.0, Math.cos(angle));
-            double distance = ThreadLocalRandom.current().nextDouble(6.0, 11.0);
-            Location base = origin.clone().add(direction.multiply(distance));
-            base.setY(origin.getY());
-            if (!base.getWorld().isChunkLoaded(base.getBlockX() >> 4, base.getBlockZ() >> 4)) continue;
+        var world = origin.getWorld();
+        if (world == null) return null;
 
-            for (int offset = 3; offset >= -6; offset--) {
-                Location candidate = base.clone().add(0.0, offset, 0.0);
-                Block feet = candidate.getBlock();
-                Block body = candidate.clone().add(0, 1, 0).getBlock();
-                Block head = candidate.clone().add(0, 2, 0).getBlock();
-                Block floor = candidate.clone().add(0, -1, 0).getBlock();
-                if (feet.isPassable() && body.isPassable() && head.isPassable()
-                        && !feet.isLiquid() && !body.isLiquid() && !head.isLiquid()
-                        && floor.getType().isSolid()) {
-                    candidate.setDirection(origin.toVector().subtract(candidate.toVector()));
-                    return candidate;
+        Vector forward = viewer.getEyeLocation().getDirection().setY(0.0);
+        if (forward.lengthSquared() < 0.001) {
+            forward = new Vector(0.0, 0.0, 1.0);
+        } else {
+            forward.normalize();
+        }
+
+        // Search several progressively closer rings so Circuit can spawn on compact BedWars islands.
+        double[] distances = {10.0, 8.0, 6.0, 4.5, 3.25};
+        double startAngle = ThreadLocalRandom.current().nextDouble(0.0, 360.0);
+        for (double distance : distances) {
+            for (int attempt = 0; attempt < SPAWN_POSITION_ATTEMPTS; attempt++) {
+                double angle = Math.toRadians(startAngle + attempt * (360.0 / SPAWN_POSITION_ATTEMPTS));
+                Vector direction = forward.clone().rotateAroundY(angle).normalize();
+                Location base = origin.clone().add(direction.multiply(distance));
+                base.setY(origin.getY());
+
+                if (!world.getWorldBorder().isInside(base)
+                        || !world.isChunkLoaded(base.getBlockX() >> 4, base.getBlockZ() >> 4)) {
+                    continue;
+                }
+
+                for (int offset = 3; offset >= -6; offset--) {
+                    Location candidate = base.clone().add(0.0, offset, 0.0);
+                    if (candidate.getBlockY() <= world.getMinHeight()
+                            || candidate.getBlockY() + 2 >= world.getMaxHeight()
+                            || !world.getWorldBorder().isInside(candidate)) {
+                        continue;
+                    }
+
+                    Block feet = candidate.getBlock();
+                    Block body = candidate.clone().add(0, 1, 0).getBlock();
+                    Block head = candidate.clone().add(0, 2, 0).getBlock();
+                    Block floor = candidate.clone().add(0, -1, 0).getBlock();
+                    if (feet.isPassable() && body.isPassable() && head.isPassable()
+                            && !feet.isLiquid() && !body.isLiquid() && !head.isLiquid()
+                            && floor.getType().isSolid()) {
+                        candidate.setDirection(origin.toVector().subtract(candidate.toVector()));
+                        return candidate;
+                    }
                 }
             }
         }
