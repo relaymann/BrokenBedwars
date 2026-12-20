@@ -288,6 +288,18 @@ public final class BedWarsLifecycleBridge {
     }
 
 
+    public boolean spawnManualCircuit(Player target) {
+        return target != null && circuitEncounter.spawnManual(target);
+    }
+
+    public boolean spawnManualFakePlayer(Player target) {
+        return target != null && falsePlayerApparition.spawnManual(target);
+    }
+
+    public boolean spawnManualNull(Player target) {
+        return target != null && nullStalker.spawnManual(target);
+    }
+
     public void setNextMatchPhase(AnomalyPhase phase) {
         if (phase == null) throw new IllegalArgumentException("phase cannot be null");
         nextMatchPhaseOverride = phase;
