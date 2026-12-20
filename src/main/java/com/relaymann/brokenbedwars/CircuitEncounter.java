@@ -258,7 +258,7 @@ public final class CircuitEncounter implements Listener {
         for (int attempt = 0; attempt < 16; attempt++) {
             double angle = Math.PI * 2.0 * ((startAngle + attempt) % 16) / 16.0;
             Vector direction = new Vector(-Math.sin(angle), 0.0, Math.cos(angle));
-            double distance = ThreadLocalRandom.current().nextDouble(8.0, 14.0);
+            double distance = ThreadLocalRandom.current().nextDouble(6.0, 11.0);
             Location base = origin.clone().add(direction.multiply(distance));
             base.setY(origin.getY());
             if (!base.getWorld().isChunkLoaded(base.getBlockX() >> 4, base.getBlockZ() >> 4)) continue;
