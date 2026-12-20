@@ -17,14 +17,12 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
-import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.util.Vector;
@@ -280,25 +278,12 @@ public final class CircuitEncounter implements Listener {
             zombie.setRemoveWhenFarAway(false);
             zombie.setCanPickupItems(false);
             zombie.setCollidable(false);
-            zombie.setAI(true);
-            zombie.setAware(true);
-            zombie.setTarget(attacker);
+            zombie.setAI(false);
+            zombie.setAware(false);
+            zombie.setGravity(true);
             zombie.setCustomName("BrokenBedWars:Circuit");
             zombie.setCustomNameVisible(false);
         });
-
-        var movement = circuit.getAttribute(Attribute.MOVEMENT_SPEED);
-        if (movement != null) {
-            double speed = plugin.getConfig().getDouble("circuit.chase-speed", 0.42);
-            if (!Double.isFinite(speed)) speed = 0.42;
-            movement.setBaseValue(Math.max(0.25, Math.min(0.8, speed)));
-        }
-        var followRange = circuit.getAttribute(Attribute.FOLLOW_RANGE);
-        if (followRange != null) {
-            double range = plugin.getConfig().getDouble("circuit.chase-follow-range", 256.0);
-            if (!Double.isFinite(range)) range = 256.0;
-            followRange.setBaseValue(Math.max(32.0, Math.min(512.0, range)));
-        }
 
         ModelEngineBridge bridge = plugin.getModelEngineBridge();
         if (bridge == null || !bridge.applyModel(circuit, "circuit")) {
@@ -310,32 +295,109 @@ public final class CircuitEncounter implements Listener {
 
         encounter.host = circuit;
         encounter.bridge = bridge;
+        encounter.attacker = attacker;
+        encounter.state = CircuitState.INTRO;
+        encounter.stateTicks = Math.max(20, plugin.getConfig().getInt("circuit.fast-intro-ticks", 60));
         byHostId.put(circuit.getUniqueId(), encounter);
-        encounter.chargeTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            if (encounter.removed || !circuit.isValid() || !attacker.isOnline() || attacker.isDead()
-                    || !encounter.matchActive.getAsBoolean()
-                    || !attacker.getWorld().equals(circuit.getWorld())) {
-                remove(encounter);
-                return;
-            }
-            circuit.setFireTicks(0);
-            circuit.setTarget(attacker);
-            if (!encounter.killing
-                    && attacker.getLocation().distanceSquared(circuit.getLocation()) <= 2.5 * 2.5
-                    && circuit.hasLineOfSight(attacker)) {
-                killAttacker(encounter);
-            }
-        }, 1L, 1L);
+        encounter.chargeTask = Bukkit.getScheduler().runTaskTimer(plugin,
+                () -> tickCircuit(encounter), 1L, 1L);
     }
 
-    @EventHandler
-    public void onCircuitTarget(EntityTargetLivingEntityEvent event) {
-        Encounter encounter = byHostId.get(event.getEntity().getUniqueId());
-        if (encounter == null || encounter.attacker == null) return;
-        if (event.getTarget() == null
-                || !event.getTarget().getUniqueId().equals(encounter.attacker.getUniqueId())) {
-            event.setCancelled(true);
+    private void tickCircuit(Encounter encounter) {
+        Zombie circuit = encounter.host;
+        Player attacker = encounter.attacker;
+        if (encounter.removed || circuit == null || !circuit.isValid()
+                || attacker == null || !attacker.isOnline() || attacker.isDead()
+                || !encounter.matchActive.getAsBoolean()
+                || !attacker.getWorld().equals(circuit.getWorld())) {
+            remove(encounter);
+            return;
         }
+
+        circuit.setFireTicks(0);
+        Location current = circuit.getLocation();
+        Location target = attacker.getLocation();
+        Vector toward = target.toVector().subtract(current.toVector());
+        double distanceSquared = toward.lengthSquared();
+        if (!encounter.killing && distanceSquared <= 1.8 * 1.8
+                && circuit.hasLineOfSight(attacker)) {
+            killAttacker(encounter);
+            return;
+        }
+
+        float yaw = (float) Math.toDegrees(Math.atan2(-toward.getX(), toward.getZ()));
+        circuit.setRotation(yaw, 0.0F);
+
+        if (encounter.state == CircuitState.INTRO) {
+            circuit.setVelocity(new Vector(0.0, circuit.getVelocity().getY(), 0.0));
+            if (--encounter.stateTicks <= 0) {
+                encounter.state = CircuitState.CHASE;
+            }
+            return;
+        }
+
+        steerCircuit(encounter, toward, distanceSquared);
+    }
+
+    private void steerCircuit(Encounter encounter, Vector toward, double distanceSquared) {
+        Zombie circuit = encounter.host;
+        Location current = circuit.getLocation();
+        Vector predicted = toward.clone().add(encounter.attacker.getVelocity().multiply(3.0));
+        Vector horizontal = predicted.setY(0.0);
+        if (horizontal.lengthSquared() < 0.0001) return;
+        horizontal.normalize();
+
+        double speed = plugin.getConfig().getDouble("circuit.chase-speed", 0.48);
+        if (!Double.isFinite(speed)) speed = 0.48;
+        speed = Math.max(0.25, Math.min(0.85, speed));
+        boolean inWater = circuit.getLocation().getBlock().isLiquid()
+                || circuit.getEyeLocation().getBlock().isLiquid();
+        if (inWater) {
+            double multiplier = plugin.getConfig().getDouble("circuit.swim-speed-multiplier", 1.35);
+            if (!Double.isFinite(multiplier)) multiplier = 1.35;
+            speed = Math.min(0.95, speed * Math.max(1.0, Math.min(2.0, multiplier)));
+        }
+
+        Vector route = chooseRoute(circuit, horizontal);
+        Block ahead = circuit.getLocation().clone().add(route.clone().multiply(1.1)).getBlock();
+        Block aboveAhead = ahead.getLocation().add(0, 1, 0).getBlock();
+        double vertical = circuit.getVelocity().getY();
+        if (inWater) {
+            vertical = toward.getY() > 0.7 ? 0.24 : 0.08;
+        } else if ((!ahead.isPassable() || !aboveAhead.isPassable())
+                && circuit.isOnGround()) {
+            double jump = plugin.getConfig().getDouble("circuit.climb-jump-velocity", 0.58);
+            vertical = Double.isFinite(jump) ? Math.max(0.4, Math.min(0.9, jump)) : 0.58;
+        }
+
+        circuit.setVelocity(new Vector(route.getX() * speed, vertical, route.getZ() * speed));
+    }
+
+    private Vector chooseRoute(Zombie circuit, Vector desired) {
+        if (routeIsClear(circuit, desired)) return desired;
+        double[] turns = {Math.toRadians(35), Math.toRadians(-35),
+                Math.toRadians(70), Math.toRadians(-70),
+                Math.toRadians(110), Math.toRadians(-110), Math.PI};
+        for (double turn : turns) {
+            Vector candidate = desired.clone().rotateAroundY(turn);
+            if (routeIsClear(circuit, candidate)) return candidate;
+        }
+        return desired;
+    }
+
+    private boolean routeIsClear(Zombie circuit, Vector direction) {
+        Location base = circuit.getLocation();
+        for (double step : new double[]{0.8, 1.5, 2.2}) {
+            Location probe = base.clone().add(direction.clone().multiply(step));
+            Block feet = probe.getBlock();
+            Block head = probe.clone().add(0, 1, 0).getBlock();
+            Block top = probe.clone().add(0, 2, 0).getBlock();
+            boolean ordinaryClearance = feet.isPassable() && head.isPassable() && top.isPassable();
+            boolean oneBlockClimb = !feet.isPassable() && head.isPassable() && top.isPassable()
+                    && circuit.isOnGround();
+            if (!ordinaryClearance && !oneBlockClimb) return false;
+        }
+        return true;
     }
 
     @EventHandler
@@ -454,6 +516,8 @@ public final class CircuitEncounter implements Listener {
         return Math.max(0.0, Math.min(1.0, configured));
     }
 
+    private enum CircuitState { INTRO, CHASE }
+
     private enum EquipmentSlot { HELMET, CHESTPLATE, LEGGINGS, BOOTS, MAIN_HAND, OFF_HAND }
 
     private static final class Encounter {
@@ -474,6 +538,8 @@ public final class CircuitEncounter implements Listener {
         private boolean revealed;
         private boolean killing;
         private boolean removed;
+        private CircuitState state = CircuitState.INTRO;
+        private int stateTicks;
 
         private Encounter(String arena, Player viewer, Location disguiseLocation, NPC npc,
                           BooleanSupplier matchActive) {
