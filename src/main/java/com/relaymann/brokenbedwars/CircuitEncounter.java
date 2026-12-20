@@ -44,6 +44,7 @@ public final class CircuitEncounter implements Listener {
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, Encounter> encounters = new HashMap<>();
     private final Map<String, BukkitTask> spawnTasks = new HashMap<>();
+    private final java.util.Set<String> firstSpawnCompleted = new java.util.HashSet<>();
     private final Map<Integer, Encounter> byNpcId = new ConcurrentHashMap<>();
     private final Map<UUID, Encounter> byHostId = new HashMap<>();
     private final PacketListenerAbstract packetListener;
@@ -83,7 +84,7 @@ public final class CircuitEncounter implements Listener {
                 || !plugin.getConfig().getBoolean("circuit.enabled", true)) return;
 
         long initial = Math.max(100L,
-                plugin.getConfig().getLong("circuit.initial-delay-ticks", 600L));
+                plugin.getConfig().getLong("circuit.initial-delay-ticks", 200L));
         schedule(arena, profile, participants, matchActive, initial);
     }
 
@@ -91,13 +92,13 @@ public final class CircuitEncounter implements Listener {
                           BooleanSupplier matchActive, long delay) {
         BukkitTask task = Bukkit.getScheduler().runTaskLater(plugin, () -> {
             spawnTasks.remove(arena);
+            if (!matchActive.getAsBoolean()) {
+                stop(arena);
+                return;
+            }
             Encounter existing = encounters.get(arena);
             if (existing != null && !existing.removed) {
                 schedule(arena, profile, participants, matchActive, nextSpawnDelay());
-                return;
-            }
-            if (!matchActive.getAsBoolean()) {
-                stop(arena);
                 return;
             }
 
@@ -105,12 +106,19 @@ public final class CircuitEncounter implements Listener {
                     .filter(player -> player != null && player.isOnline() && !player.isDead()
                             && player.getGameMode() != org.bukkit.GameMode.SPECTATOR)
                     .toList();
-            if (!online.isEmpty()
-                    && ThreadLocalRandom.current().nextDouble() < spawnChance(profile.phase())) {
-                spawn(arena, online, matchActive);
-            }
 
-            schedule(arena, profile, participants, matchActive, nextSpawnDelay());
+            boolean firstAttempt = !firstSpawnCompleted.contains(arena);
+            boolean shouldAttempt = firstAttempt
+                    || ThreadLocalRandom.current().nextDouble() < spawnChance(profile.phase());
+            boolean spawned = !online.isEmpty() && shouldAttempt
+                    && spawn(arena, online, matchActive);
+            if (spawned) firstSpawnCompleted.add(arena);
+
+            long retryDelay = Math.max(40L,
+                    plugin.getConfig().getLong("circuit.failed-spawn-retry-ticks", 100L));
+            long nextDelay = online.isEmpty() || (firstAttempt && !spawned)
+                    ? retryDelay : nextSpawnDelay();
+            schedule(arena, profile, participants, matchActive, nextDelay);
         }, delay);
 
         BukkitTask previous = spawnTasks.put(arena, task);
@@ -119,69 +127,91 @@ public final class CircuitEncounter implements Listener {
 
     private long nextSpawnDelay() {
         long interval = Math.max(400L,
-                plugin.getConfig().getLong("circuit.interval-ticks", 1800L));
+                plugin.getConfig().getLong("circuit.interval-ticks", 900L));
         long jitter = Math.max(0L,
-                plugin.getConfig().getLong("circuit.interval-jitter-ticks", 400L));
+                plugin.getConfig().getLong("circuit.interval-jitter-ticks", 200L));
         if (jitter == 0L) return interval;
         long minimum = Math.max(100L, interval - jitter);
         long maximum = Math.max(minimum, interval + jitter);
         return ThreadLocalRandom.current().nextLong(minimum, maximum + 1L);
     }
 
-    private void spawn(String arena, List<Player> participants, BooleanSupplier matchActive) {
-        Player viewer = participants.get(ThreadLocalRandom.current().nextInt(participants.size()));
-        Player skinSource = chooseSkinSource(participants, viewer);
-        Location disguiseLocation = findSpawnLocation(viewer);
-        if (disguiseLocation == null) return;
+    private boolean spawn(String arena, List<Player> participants, BooleanSupplier matchActive) {
+        List<Player> viewers = new ArrayList<>(participants);
+        java.util.Collections.shuffle(viewers);
+        for (Player viewer : viewers) {
+            if (!viewer.isOnline() || viewer.isDead()
+                    || viewer.getGameMode() == org.bukkit.GameMode.SPECTATOR) continue;
+            Location disguiseLocation = findSpawnLocation(viewer);
+            if (disguiseLocation == null) continue;
 
-        List<TextureProperty> textures = skinSource.getPlayerProfile().getProperties().stream()
-                .filter(property -> "textures".equals(property.getName()))
-                .map(property -> new TextureProperty(
-                        property.getName(), property.getValue(), property.getSignature()))
-                .toList();
+            Object channel = null;
+            NPC npc = null;
+            boolean spawnSent = false;
+            try {
+                Player skinSource = chooseSkinSource(participants, viewer);
+                List<TextureProperty> textures = skinSource.getPlayerProfile().getProperties().stream()
+                        .filter(property -> "textures".equals(property.getName()))
+                        .map(property -> new TextureProperty(
+                                property.getName(), property.getValue(), property.getSignature()))
+                        .toList();
 
-        String copiedName = skinSource.getName();
-        UserProfile profile = new UserProfile(UUID.randomUUID(), copiedName, new ArrayList<>(textures));
-        NPC npc = new NPC(profile, NEXT_NPC_ID.getAndIncrement(),
-                GameMode.SURVIVAL, Component.text(copiedName), null, null, null);
-        npc.setLocation(SpigotConversionUtil.fromBukkitLocation(disguiseLocation));
-        copyEquipment(skinSource, npc);
+                String copiedName = skinSource.getName();
+                UserProfile profile = new UserProfile(UUID.randomUUID(), copiedName, new ArrayList<>(textures));
+                npc = new NPC(profile, NEXT_NPC_ID.getAndIncrement(),
+                        GameMode.SURVIVAL, Component.text(copiedName), null, null, null);
+                npc.setLocation(SpigotConversionUtil.fromBukkitLocation(disguiseLocation));
+                copyEquipment(skinSource, npc);
 
-        Object channel = PacketEvents.getAPI().getPlayerManager().getChannel(viewer);
-        if (channel == null) return;
-        try {
-            npc.spawn(channel);
-            npc.updateEquipment();
-        } catch (RuntimeException exception) {
-            plugin.getLogger().fine("Could not spawn Circuit's player disguise for "
-                    + viewer.getName() + ": " + exception.getMessage());
-            return;
-        }
-
-        Encounter encounter = new Encounter(arena, viewer, disguiseLocation, npc, matchActive);
-        encounter.channels.put(viewer.getUniqueId(), channel);
-        encounters.put(arena, encounter);
-        byNpcId.put(npc.getId(), encounter);
-
-        long tabDelay = Math.max(1L,
-                plugin.getConfig().getLong("circuit.tab-list-removal-ticks", 20L));
-        encounter.tabTask = Bukkit.getScheduler().runTaskLater(plugin,
-                () -> removeDisguiseFromTab(encounter), tabDelay);
-
-        long lifetime = Math.max(100L,
-                plugin.getConfig().getLong("circuit.disguise-lifetime-ticks", 700L));
-        encounter.monitorTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            if (encounter.removed || encounter.revealed || !matchActive.getAsBoolean()
-                    || !viewer.isOnline() || viewer.isDead()
-                    || !viewer.getWorld().equals(disguiseLocation.getWorld())
-                    || participants.stream().noneMatch(player ->
-                    player != null && player.getUniqueId().equals(viewer.getUniqueId()))) {
-                remove(encounter);
-                return;
+                channel = PacketEvents.getAPI().getPlayerManager().getChannel(viewer);
+                if (channel == null) continue;
+                npc.spawn(channel);
+                spawnSent = true;
+                npc.updateEquipment();
+            } catch (RuntimeException exception) {
+                if (spawnSent && npc != null && channel != null) {
+                    try {
+                        npc.despawn(channel);
+                        PacketEvents.getAPI().getProtocolManager().sendPacket(
+                                channel, new WrapperPlayServerPlayerInfoRemove(npc.getProfile().getUUID()));
+                    } catch (RuntimeException cleanupException) {
+                        plugin.getLogger().fine("Could not clean up a partial Circuit disguise: "
+                                + cleanupException.getMessage());
+                    }
+                }
+                plugin.getLogger().warning("Circuit could not create its player disguise for "
+                        + viewer.getName() + ": " + exception.getMessage());
+                continue;
             }
-            encounter.disguiseTicks += 5L;
-            if (encounter.disguiseTicks >= lifetime) remove(encounter);
-        }, 5L, 5L);
+            if (npc == null || channel == null) continue;
+
+            Encounter encounter = new Encounter(arena, viewer, disguiseLocation, npc, matchActive);
+            encounter.channels.put(viewer.getUniqueId(), channel);
+            encounters.put(arena, encounter);
+            byNpcId.put(npc.getId(), encounter);
+
+            long tabDelay = Math.max(1L,
+                    plugin.getConfig().getLong("circuit.tab-list-removal-ticks", 20L));
+            encounter.tabTask = Bukkit.getScheduler().runTaskLater(plugin,
+                    () -> removeDisguiseFromTab(encounter), tabDelay);
+
+            long lifetime = Math.max(100L,
+                    plugin.getConfig().getLong("circuit.disguise-lifetime-ticks", 700L));
+            encounter.monitorTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+                if (encounter.removed || encounter.revealed || !matchActive.getAsBoolean()
+                        || !viewer.isOnline() || viewer.isDead()
+                        || !viewer.getWorld().equals(disguiseLocation.getWorld())
+                        || participants.stream().noneMatch(player ->
+                        player != null && player.getUniqueId().equals(viewer.getUniqueId()))) {
+                    remove(encounter);
+                    return;
+                }
+                encounter.disguiseTicks += 5L;
+                if (encounter.disguiseTicks >= lifetime) remove(encounter);
+            }, 5L, 5L);
+            return true;
+        }
+        return false;
     }
 
     private Player chooseSkinSource(List<Player> participants, Player viewer) {
@@ -224,26 +254,24 @@ public final class CircuitEncounter implements Listener {
 
     private Location findSpawnLocation(Player viewer) {
         Location origin = viewer.getLocation();
-        Vector forward = viewer.getEyeLocation().getDirection().setY(0);
-        if (forward.lengthSquared() < 0.001) forward = new Vector(0, 0, 1);
-        forward.normalize();
-
-        for (int attempt = 0; attempt < 8; attempt++) {
-            double angle = Math.toRadians(ThreadLocalRandom.current().nextDouble(-18.0, 18.0));
-            Vector direction = forward.clone().rotateAroundY(angle);
-            double distance = ThreadLocalRandom.current().nextDouble(11.0, 16.0);
+        int startAngle = ThreadLocalRandom.current().nextInt(16);
+        for (int attempt = 0; attempt < 16; attempt++) {
+            double angle = Math.PI * 2.0 * ((startAngle + attempt) % 16) / 16.0;
+            Vector direction = new Vector(-Math.sin(angle), 0.0, Math.cos(angle));
+            double distance = ThreadLocalRandom.current().nextDouble(6.0, 11.0);
             Location base = origin.clone().add(direction.multiply(distance));
             base.setY(origin.getY());
-
             if (!base.getWorld().isChunkLoaded(base.getBlockX() >> 4, base.getBlockZ() >> 4)) continue;
-            for (int offset = 2; offset >= -2; offset--) {
-                Location candidate = base.clone().add(0, offset, 0);
+
+            for (int offset = 3; offset >= -6; offset--) {
+                Location candidate = base.clone().add(0.0, offset, 0.0);
                 Block feet = candidate.getBlock();
                 Block body = candidate.clone().add(0, 1, 0).getBlock();
                 Block head = candidate.clone().add(0, 2, 0).getBlock();
                 Block floor = candidate.clone().add(0, -1, 0).getBlock();
                 if (feet.isPassable() && body.isPassable() && head.isPassable()
-                        && !feet.isLiquid() && floor.isSolid()) {
+                        && !feet.isLiquid() && !body.isLiquid() && !head.isLiquid()
+                        && floor.getType().isSolid()) {
                     candidate.setDirection(origin.toVector().subtract(candidate.toVector()));
                     return candidate;
                 }
@@ -288,7 +316,8 @@ public final class CircuitEncounter implements Listener {
         ModelEngineBridge bridge = plugin.getModelEngineBridge();
         if (bridge == null || !bridge.applyModel(circuit, "circuit")) {
             circuit.remove();
-            plugin.getLogger().warning("Circuit's ModelEngine blueprint could not be applied after the disguise was attacked.");
+            firstSpawnCompleted.remove(encounter.arena);
+            plugin.getLogger().warning("Circuit's ModelEngine blueprint could not be applied after the disguise was attacked. Its next appearance will be retried.");
             remove(encounter);
             return;
         }
@@ -492,6 +521,7 @@ public final class CircuitEncounter implements Listener {
     public void stop(String arena) {
         BukkitTask task = spawnTasks.remove(arena);
         if (task != null) task.cancel();
+        firstSpawnCompleted.remove(arena);
         Encounter encounter = encounters.get(arena);
         if (encounter != null) remove(encounter);
     }
@@ -499,6 +529,7 @@ public final class CircuitEncounter implements Listener {
     public void stopAll() {
         for (String arena : new ArrayList<>(spawnTasks.keySet())) stop(arena);
         for (Encounter encounter : new ArrayList<>(encounters.values())) remove(encounter);
+        firstSpawnCompleted.clear();
         PacketEvents.getAPI().getEventManager().unregisterListener(packetListener);
     }
 
@@ -506,10 +537,10 @@ public final class CircuitEncounter implements Listener {
         String key = phase.name().toLowerCase(java.util.Locale.ROOT);
         double fallback = switch (phase) {
             case NORMAL -> 0.0;
-            case UNUSUAL -> 0.10;
-            case DISTURBED -> 0.18;
-            case CORRUPTED -> 0.28;
-            case BROKEN -> 0.40;
+            case UNUSUAL -> 0.40;
+            case DISTURBED -> 0.55;
+            case CORRUPTED -> 0.70;
+            case BROKEN -> 0.85;
         };
         double configured = plugin.getConfig().getDouble("circuit.spawn-chance." + key, fallback);
         if (!Double.isFinite(configured)) return fallback;
