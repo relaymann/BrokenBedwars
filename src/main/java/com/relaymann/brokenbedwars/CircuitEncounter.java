@@ -316,7 +316,8 @@ public final class CircuitEncounter implements Listener {
         ModelEngineBridge bridge = plugin.getModelEngineBridge();
         if (bridge == null || !bridge.applyModel(circuit, "circuit")) {
             circuit.remove();
-            plugin.getLogger().warning("Circuit's ModelEngine blueprint could not be applied after the disguise was attacked.");
+            firstSpawnCompleted.remove(encounter.arena);
+            plugin.getLogger().warning("Circuit's ModelEngine blueprint could not be applied after the disguise was attacked. Its next appearance will be retried.");
             remove(encounter);
             return;
         }
