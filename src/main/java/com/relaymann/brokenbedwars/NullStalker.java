@@ -26,6 +26,16 @@ public final class NullStalker {
         this.atmosphere = new MatchAtmosphere(plugin);
     }
 
+    public boolean spawnManual(Player target) {
+        if (target == null || !target.isOnline() || target.isDead()
+                || target.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
+            return false;
+        }
+        String manualId = "manual-null:" + UUID.randomUUID();
+        return showDistantFigure(manualId, target, AnomalyPhase.BROKEN,
+                List.of(target), target::isOnline, false, false);
+    }
+
     public void start(String arena, MatchProfile profile, List<Player> participants,
                       java.util.function.BooleanSupplier matchStillActive) {
         if (profile.phase() == AnomalyPhase.NORMAL) return;
@@ -56,10 +66,17 @@ public final class NullStalker {
                 apparition.targetId.equals(playerId) && apparition.figure.isValid());
     }
 
-    private void showDistantFigure(String arena, Player target, AnomalyPhase phase,
-                                  List<Player> participants,
-                                  java.util.function.BooleanSupplier matchStillActive) {
-        if (!target.isOnline()) return;
+    private boolean showDistantFigure(String arena, Player target, AnomalyPhase phase,
+                                      List<Player> participants,
+                                      java.util.function.BooleanSupplier matchStillActive) {
+        return showDistantFigure(arena, target, phase, participants, matchStillActive, true, true);
+    }
+
+    private boolean showDistantFigure(String arena, Player target, AnomalyPhase phase,
+                                      List<Player> participants,
+                                      java.util.function.BooleanSupplier matchStillActive,
+                                      boolean trackInMatch, boolean triggerFog) {
+        if (!target.isOnline()) return false;
 
         Vector forward = target.getEyeLocation().getDirection().setY(0).normalize();
         if (forward.lengthSquared() < 0.01) forward = new Vector(0, 0, 1);
@@ -70,7 +87,7 @@ public final class NullStalker {
             case CORRUPTED -> randomDistance(15, 23);
             case BROKEN -> randomDistance(10, 17);
         };
-        if (distance <= 0) return;
+        if (distance <= 0) return false;
 
         Location location = target.getLocation().clone()
                 .add(forward.clone().multiply(-distance));
@@ -85,7 +102,7 @@ public final class NullStalker {
                     break;
                 }
             }
-            if (!found) return;
+            if (!found) return false;
         }
         location.setDirection(target.getLocation().toVector().subtract(location.toVector()));
 
@@ -102,11 +119,13 @@ public final class NullStalker {
             stand.setCanPickupItems(false);
         });
 
-        boolean attached = plugin.getModelEngineBridge() != null
-                && plugin.getModelEngineBridge().applyModelForMatch(arena, figure, MODEL_ID);
+        ModelEngineBridge bridge = plugin.getModelEngineBridge();
+        boolean attached = bridge != null && (trackInMatch
+                ? bridge.applyModelForMatch(arena, figure, MODEL_ID)
+                : bridge.applyModel(figure, MODEL_ID));
         if (!attached) {
             figure.remove();
-            return;
+            return false;
         }
 
         long lifetime = switch (phase) {
@@ -132,15 +151,18 @@ public final class NullStalker {
                 apparition.gazeTicks += 2;
                 if (apparition.gazeTicks >= 60) {
                     target.playSound(target.getLocation(), "minecraft:ambient.cave", 1.0f, 0.65f);
-                    atmosphere.triggerFog(arena, target, phase, () -> matchStillActive.getAsBoolean()
-                            && participants.stream().anyMatch(participant ->
-                            participant.getUniqueId().equals(target.getUniqueId())));
+                    if (triggerFog) {
+                        atmosphere.triggerFog(arena, target, phase, () -> matchStillActive.getAsBoolean()
+                                && participants.stream().anyMatch(participant ->
+                                participant.getUniqueId().equals(target.getUniqueId())));
+                    }
                     removeApparition(arena, apparition);
                 }
             } else {
                 apparition.gazeTicks = 0;
             }
         }, 2L, 2L);
+        return true;
     }
 
     private static boolean hasClearSpace(Location location) {

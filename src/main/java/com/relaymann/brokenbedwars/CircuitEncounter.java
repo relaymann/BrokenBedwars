@@ -81,6 +81,15 @@ public final class CircuitEncounter implements Listener {
         PacketEvents.getAPI().getEventManager().registerListener(packetListener);
     }
 
+    public boolean spawnManual(Player viewer) {
+        if (viewer == null || !viewer.isOnline() || viewer.isDead()
+                || viewer.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
+            return false;
+        }
+        String manualId = "manual-circuit:" + UUID.randomUUID();
+        return spawn(manualId, List.of(viewer), viewer::isOnline);
+    }
+
     public void start(String arena, MatchProfile profile, List<Player> participants,
                       BooleanSupplier matchActive) {
         stop(arena);
