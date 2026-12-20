@@ -36,6 +36,16 @@ public final class FalsePlayerApparition {
         this.plugin = plugin;
     }
 
+    public boolean spawnManual(Player viewer) {
+        if (viewer == null || !viewer.isOnline() || viewer.isDead()
+                || viewer.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
+            return false;
+        }
+        String manualId = "manual-fake-player:" + UUID.randomUUID();
+        MatchProfile profile = MatchProfile.create(manualId, AnomalyPhase.BROKEN);
+        return spawnForRandomParticipant(manualId, profile, List.of(viewer), viewer::isOnline);
+    }
+
     public void start(String arena, MatchProfile profile, List<Player> participants,
                       BooleanSupplier matchStillActive) {
         stop(arena);
