@@ -94,7 +94,9 @@ public final class CircuitEncounter implements Listener {
                       BooleanSupplier matchActive) {
         stop(arena);
         migrateDefaultConfigValues();
-        if (profile.phase() == AnomalyPhase.NORMAL
+        if ((profile.phase() != AnomalyPhase.DISTURBED
+                && profile.phase() != AnomalyPhase.CORRUPTED
+                && profile.phase() != AnomalyPhase.BROKEN)
                 || !plugin.getConfig().getBoolean("circuit.enabled", true)) return;
 
         long initial = Math.max(40L,
@@ -159,10 +161,6 @@ public final class CircuitEncounter implements Listener {
         changed |= migrateLong("circuit.interval-ticks", 200L, 900L, 600L);
         changed |= migrateLong("circuit.interval-jitter-ticks", 40L, 200L, 100L);
         changed |= migrateLong("circuit.disguise-lifetime-ticks", 300L, 700L, 800L);
-        changed |= migrateDouble("circuit.spawn-chance.unusual", 1.00, 0.40, 0.75);
-        changed |= migrateDouble("circuit.spawn-chance.disturbed", 1.00, 0.55, 0.90);
-        changed |= migrateDouble("circuit.spawn-chance.corrupted", 1.00, 0.70);
-        changed |= migrateDouble("circuit.spawn-chance.broken", 1.00, 0.85);
         if (changed) plugin.saveConfig();
     }
 
@@ -628,17 +626,10 @@ public final class CircuitEncounter implements Listener {
     }
 
     private double spawnChance(AnomalyPhase phase) {
-        String key = phase.name().toLowerCase(java.util.Locale.ROOT);
-        double fallback = switch (phase) {
-            case NORMAL -> 0.0;
-            case UNUSUAL -> 0.75;
-            case DISTURBED -> 0.90;
-            case CORRUPTED -> 1.00;
-            case BROKEN -> 1.00;
+        return switch (phase) {
+            case NORMAL, UNUSUAL -> 0.0;
+            case DISTURBED, CORRUPTED, BROKEN -> 1.0;
         };
-        double configured = plugin.getConfig().getDouble("circuit.spawn-chance." + key, fallback);
-        if (!Double.isFinite(configured)) return fallback;
-        return Math.max(0.0, Math.min(1.0, configured));
     }
 
     private enum CircuitState { INTRO, CHASE }
