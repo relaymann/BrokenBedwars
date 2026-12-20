@@ -92,13 +92,13 @@ public final class CircuitEncounter implements Listener {
                           BooleanSupplier matchActive, long delay) {
         BukkitTask task = Bukkit.getScheduler().runTaskLater(plugin, () -> {
             spawnTasks.remove(arena);
+            if (!matchActive.getAsBoolean()) {
+                stop(arena);
+                return;
+            }
             Encounter existing = encounters.get(arena);
             if (existing != null && !existing.removed) {
                 schedule(arena, profile, participants, matchActive, nextSpawnDelay());
-                return;
-            }
-            if (!matchActive.getAsBoolean()) {
-                stop(arena);
                 return;
             }
 
