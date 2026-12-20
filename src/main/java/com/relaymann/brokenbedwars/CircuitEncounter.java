@@ -254,26 +254,24 @@ public final class CircuitEncounter implements Listener {
 
     private Location findSpawnLocation(Player viewer) {
         Location origin = viewer.getLocation();
-        Vector forward = viewer.getEyeLocation().getDirection().setY(0);
-        if (forward.lengthSquared() < 0.001) forward = new Vector(0, 0, 1);
-        forward.normalize();
-
-        for (int attempt = 0; attempt < 8; attempt++) {
-            double angle = Math.toRadians(ThreadLocalRandom.current().nextDouble(-18.0, 18.0));
-            Vector direction = forward.clone().rotateAroundY(angle);
-            double distance = ThreadLocalRandom.current().nextDouble(11.0, 16.0);
+        int startAngle = ThreadLocalRandom.current().nextInt(16);
+        for (int attempt = 0; attempt < 16; attempt++) {
+            double angle = Math.PI * 2.0 * ((startAngle + attempt) % 16) / 16.0;
+            Vector direction = new Vector(-Math.sin(angle), 0.0, Math.cos(angle));
+            double distance = ThreadLocalRandom.current().nextDouble(8.0, 14.0);
             Location base = origin.clone().add(direction.multiply(distance));
             base.setY(origin.getY());
-
             if (!base.getWorld().isChunkLoaded(base.getBlockX() >> 4, base.getBlockZ() >> 4)) continue;
-            for (int offset = 2; offset >= -2; offset--) {
-                Location candidate = base.clone().add(0, offset, 0);
+
+            for (int offset = 3; offset >= -6; offset--) {
+                Location candidate = base.clone().add(0.0, offset, 0.0);
                 Block feet = candidate.getBlock();
                 Block body = candidate.clone().add(0, 1, 0).getBlock();
                 Block head = candidate.clone().add(0, 2, 0).getBlock();
                 Block floor = candidate.clone().add(0, -1, 0).getBlock();
                 if (feet.isPassable() && body.isPassable() && head.isPassable()
-                        && !feet.isLiquid() && floor.isSolid()) {
+                        && !feet.isLiquid() && !body.isLiquid() && !head.isLiquid()
+                        && floor.getType().isSolid()) {
                     candidate.setDirection(origin.toVector().subtract(candidate.toVector()));
                     return candidate;
                 }
