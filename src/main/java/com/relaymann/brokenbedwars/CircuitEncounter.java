@@ -278,7 +278,7 @@ public final class CircuitEncounter implements Listener {
                 encounter.disguiseTicks += 5L;
 
                 // A sustained, unobstructed crosshair lock reveals Circuit just like an attack.
-                if (isLookingAtDisguise(viewer, hitbox)) {
+                if (isLookingAtDisguise(viewer, encounter.hitbox)) {
                     encounter.lookTicks += 5L;
                     long lookDuration = Math.max(1L,
                             plugin.getConfig().getLong("circuit.look-trigger-duration-ticks", 100L));
