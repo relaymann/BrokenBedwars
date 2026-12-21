@@ -1,6 +1,9 @@
 package com.relaymann.brokenbedwars;
 
 import org.bukkit.Bukkit;
+import org.bukkit.event.Event;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
@@ -20,6 +23,8 @@ public final class BedWarsLifecycleBridge {
     private final Map<String, MatchProfile> activeProfiles = new HashMap<>();
     private final Map<String, AnomalyPhase> upcomingPhases = new HashMap<>();
     private final Set<String> forcedEndingMatches = new HashSet<>();
+    private final Set<String> endingQueuedMatches = new HashSet<>();
+    private Listener bedWarsEndingListener;
     private AnomalyPhase nextMatchPhaseOverride;
     private boolean nextMatchEndingOverride;
     private final Map<String, Map<java.util.UUID, PlayerMatchProfile>> playerProfiles = new HashMap<>();
@@ -56,10 +61,60 @@ public final class BedWarsLifecycleBridge {
             Bukkit.getPluginManager().disablePlugin(plugin);
             return;
         }
+        registerEndingEventListener(bedWars);
         long interval = Math.max(1L, plugin.getConfig().getLong("integration.poll-interval-ticks", 5L));
         task = Bukkit.getScheduler().runTaskTimer(plugin, this::poll, interval, interval);
         plugin.getLogger().info("Connected to Screaming BedWars " + bedWars.getDescription().getVersion()
                 + " through its public game API.");
+    }
+
+    @SuppressWarnings("unchecked")
+    private void registerEndingEventListener(Plugin bedWars) {
+        try {
+            Class<?> rawEvent = Class.forName(
+                    "org.screamingsandals.bedwars.api.events.BedwarsGameEndingEvent", true,
+                    bedWars.getClass().getClassLoader());
+            Class<? extends Event> eventType = rawEvent.asSubclass(Event.class);
+            bedWarsEndingListener = new Listener() { };
+            Bukkit.getPluginManager().registerEvent(eventType, bedWarsEndingListener, EventPriority.LOWEST,
+                    (listener, event) -> handleBedWarsGameEnding(event, bedWars.getClass().getClassLoader()),
+                    plugin, true);
+            plugin.getLogger().info("Registered the BedWars game-ending event hook.");
+        } catch (ClassNotFoundException exception) {
+            plugin.getLogger().warning("This BedWars version does not expose BedwarsGameEndingEvent; "
+                    + "the lifecycle poll will be used as the ending fallback.");
+        } catch (RuntimeException exception) {
+            plugin.getLogger().log(Level.WARNING,
+                    "Could not register the BedWars game-ending event hook; using lifecycle polling.", exception);
+        }
+    }
+
+    private void handleBedWarsGameEnding(Event event, ClassLoader bedWarsLoader) {
+        try {
+            Object game = event.getClass().getMethod("getGame").invoke(event);
+            Class<?> gameApi = Class.forName(
+                    "org.screamingsandals.bedwars.api.game.Game", true, bedWarsLoader);
+            String arena = String.valueOf(gameApi.getMethod("getName").invoke(game));
+            MatchProfile profile = activeProfiles.get(arena);
+            if (profile == null || !endingQueuedMatches.add(arena)) return;
+
+            List<Player> players = new ArrayList<>(readConnectedPlayers(game, gameApi));
+            if (players.isEmpty()) {
+                players.addAll(activeParticipants.getOrDefault(arena, List.of()));
+            }
+            List<java.util.UUID> participants = players.stream()
+                    .filter(player -> player != null && player.isOnline())
+                    .map(Player::getUniqueId).distinct().toList();
+            boolean forceEnding = forcedEndingMatches.remove(arena);
+            if (!"DISABLED".equals(String.valueOf(gameApi.getMethod("getStatus").invoke(game)))) {
+                plugin.getPostMatchDirector().onMatchConcluded(profile, participants, forceEnding);
+                plugin.getLogger().info("Started the post-match Ending sequence for arena " + arena
+                        + " before BedWars returns players to the lobby.");
+            }
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            plugin.getLogger().log(Level.WARNING,
+                    "Could not start the Ending sequence from BedWars' game-ending event.", exception);
+        }
     }
 
     private void poll() {
@@ -103,6 +158,7 @@ public final class BedWarsLifecycleBridge {
                     MatchProfile profile = nextPhase == null
                             ? plugin.getAnomalyDirector().createMatchProfile(id)
                             : MatchProfile.create(id, nextPhase);
+                    endingQueuedMatches.remove(id);
                     activeProfiles.put(id, profile);
                     List<Player> participants = new ArrayList<>(readConnectedPlayers(game, gameApi));
                     activeParticipants.put(id, participants);
@@ -181,13 +237,15 @@ public final class BedWarsLifecycleBridge {
                     BukkitTask brokenTask = scheduledBrokenEvents.remove(id);
                     if (brokenTask != null) brokenTask.cancel();
                     boolean forceEnding = forcedEndingMatches.remove(id);
-                    if (profile != null && !"DISABLED".equals(state)) {
+                    boolean endingAlreadyQueued = endingQueuedMatches.remove(id);
+                    if (profile != null && !"DISABLED".equals(state) && !endingAlreadyQueued) {
                         List<java.util.UUID> participants = individual == null
                                 ? List.of() : List.copyOf(individual.keySet());
                         plugin.getPostMatchDirector().onMatchConcluded(profile, participants, forceEnding);
                     }
                 } else if (isIdle(state)) {
                     forcedEndingMatches.remove(id);
+                    endingQueuedMatches.remove(id);
                     phaseMusicController.stop(id);
                     phaseVoiceLineController.stop(id);
                     activeProfiles.remove(id);
@@ -211,6 +269,7 @@ public final class BedWarsLifecycleBridge {
                 if (seen.containsKey(arena)) continue;
                 activeProfiles.remove(arena);
                 forcedEndingMatches.remove(arena);
+                endingQueuedMatches.remove(arena);
                 phaseMusicController.stop(arena);
                 phaseVoiceLineController.stop(arena);
                 playerProfiles.remove(arena);
@@ -364,6 +423,11 @@ public final class BedWarsLifecycleBridge {
         activeProfiles.clear();
         upcomingPhases.clear();
         forcedEndingMatches.clear();
+        endingQueuedMatches.clear();
+        if (bedWarsEndingListener != null) {
+            org.bukkit.event.HandlerList.unregisterAll(bedWarsEndingListener);
+            bedWarsEndingListener = null;
+        }
         nextMatchPhaseOverride = null;
         nextMatchEndingOverride = false;
         playerProfiles.clear();
