@@ -8,6 +8,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 
 import java.util.HashMap;
 import java.util.Locale;
@@ -42,9 +43,23 @@ public final class NullDialogueListener implements Listener {
         Bukkit.getScheduler().runTask(plugin, () -> respond(player, message));
     }
 
+    
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onShoutCommand(PlayerCommandPreprocessEvent event) {
+        String raw = event.getMessage().trim();
+        String[] parts = raw.split("\\s+", 2);
+        if (parts.length < 2) return;
+        String command = parts[0].substring(1).toLowerCase(Locale.ROOT);
+        if (!command.equals("shout") && !command.endsWith(":shout")) return;
+        String message = parts[1].toLowerCase(Locale.ROOT).trim();
+        if (message.isEmpty()) return;
+        Player player = event.getPlayer();
+        Bukkit.getScheduler().runTask(plugin, () -> respond(player, message));
+    }
+
     private void respond(Player player, String message) {
         if (!player.isOnline() || plugin.getLifecycleBridge() == null
-                || !plugin.getLifecycleBridge().isPlayerInBrokenMatch(player.getUniqueId())) return;
+                || !plugin.getLifecycleBridge().isPlayerInMatchWithNull(player.getUniqueId())) return;
 
         String response = responseFor(message);
         if (response == null) return;
@@ -65,6 +80,13 @@ public final class NullDialogueListener implements Listener {
     }
 
     private static String responseFor(String message) {
+        if (containsPhrase(message, "fuck you")) return "Watch your tongue.";
+        if (containsWord(message, "xxram2diexx")) return "...";
+        if (containsWord(message, "0nullvoid0")
+                || containsWord(message, "mobismissingid")) {
+            return "Stop digging in what you shouldn't know.";
+        }
+        if (containsWord(message, "null")) return "...";
         if (containsWord(message, "hello")) return "[REDACTED]";
         if (containsAnyWord(message, CONDITION_WORDS)
                 || containsPhrase(message, "how are you")
@@ -76,7 +98,6 @@ public final class NullDialogueListener implements Listener {
                 || containsPhrase(message, "are you all right")) {
             return "No.";
         }
-        if (containsWord(message, "null")) return "Help me.";
         return null;
     }
 
