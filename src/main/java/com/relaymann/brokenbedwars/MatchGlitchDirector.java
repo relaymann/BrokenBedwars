@@ -11,6 +11,12 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitTask;
 import org.bukkit.scoreboard.Criteria;
@@ -28,7 +34,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
-public final class MatchGlitchDirector {
+public final class MatchGlitchDirector implements Listener {
     private static final AtomicInteger NEXT_ENTITY_ID = new AtomicInteger(1_600_000_000);
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, BukkitTask> eventTasks = new HashMap<>();
@@ -41,6 +47,7 @@ public final class MatchGlitchDirector {
 
     public MatchGlitchDirector(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
+        Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
     public void start(String arena, MatchProfile profile, List<Player> participants,
@@ -109,9 +116,10 @@ public final class MatchGlitchDirector {
 
     private void restoreInventory(UUID playerId) {
         inventoryRestoreTasks.remove(playerId);
-        InventorySnapshot snapshot = hiddenInventories.remove(playerId);
+        InventorySnapshot snapshot = hiddenInventories.get(playerId);
         Player player = Bukkit.getPlayer(playerId);
         if (snapshot == null || player == null || !player.isOnline()) return;
+        hiddenInventories.remove(playerId);
         player.getInventory().setContents(cloneItems(snapshot.contents()));
         player.getInventory().setArmorContents(cloneItems(snapshot.armor()));
         player.getInventory().setExtraContents(cloneItems(snapshot.extra()));
@@ -139,6 +147,41 @@ public final class MatchGlitchDirector {
         long duration = Math.max(40L, plugin.getConfig().getLong("glitches.wrong-scoreboard-duration-ticks", 100L));
         scoreboardRestoreTasks.put(playerId, Bukkit.getScheduler().runTaskLater(plugin,
                 () -> restoreScoreboard(playerId), duration));
+    }
+
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        restoreInventory(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        restoreInventory(event.getPlayer());
+    }
+
+    @EventHandler
+    public void onItemPickup(EntityPickupItemEvent event) {
+        if (event.getEntity() instanceof Player player && hiddenInventories.containsKey(player.getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler
+    public void onItemDrop(PlayerDropItemEvent event) {
+        if (hiddenInventories.containsKey(event.getPlayer().getUniqueId())) event.setCancelled(true);
+    }
+
+    private void restoreInventory(Player player) {
+        UUID playerId = player.getUniqueId();
+        BukkitTask task = inventoryRestoreTasks.remove(playerId);
+        if (task != null) task.cancel();
+        InventorySnapshot snapshot = hiddenInventories.remove(playerId);
+        if (snapshot == null) return;
+        player.getInventory().setContents(cloneItems(snapshot.contents()));
+        player.getInventory().setArmorContents(cloneItems(snapshot.armor()));
+        player.getInventory().setExtraContents(cloneItems(snapshot.extra()));
+        player.updateInventory();
     }
 
     private void restoreScoreboard(UUID playerId) {
