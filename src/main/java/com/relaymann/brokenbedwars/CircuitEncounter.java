@@ -405,12 +405,24 @@ public final class CircuitEncounter implements Listener {
         });
 
         ModelEngineBridge bridge = plugin.getModelEngineBridge();
-        if (bridge == null || !bridge.applyModel(circuit, "circuit")) {
-            circuit.remove();
-            firstSpawnCompleted.remove(encounter.arena);
-            plugin.getLogger().warning("Circuit's ModelEngine blueprint could not be applied after the disguise was attacked. Its next appearance will be retried.");
-            remove(encounter);
-            return;
+        boolean modelApplied = false;
+        if (bridge != null) {
+            try {
+                modelApplied = bridge.applyModel(circuit, "circuit");
+            } catch (RuntimeException exception) {
+                plugin.getLogger().warning("Circuit's ModelEngine model failed to load after reveal: "
+                        + exception.getMessage());
+            }
+        }
+
+        if (modelApplied) {
+            circuit.setInvisible(true);
+        } else {
+            // Never discard a revealed encounter just because ModelEngine failed.
+            // Keep a visible vanilla zombie as a functional fallback so Circuit still chases the attacker.
+            circuit.setInvisible(false);
+            circuit.setSilent(false);
+            plugin.getLogger().warning("Circuit's model was unavailable after reveal; using the visible fallback entity.");
         }
 
         encounter.host = circuit;
