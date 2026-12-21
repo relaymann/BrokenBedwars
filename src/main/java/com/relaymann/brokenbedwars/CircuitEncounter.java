@@ -79,6 +79,11 @@ public final class CircuitEncounter implements Listener {
 
     private void schedule(String arena, MatchProfile profile, List<Player> participants,
                           BooleanSupplier matchActive, long delay) {
+        schedule(arena, profile, participants, matchActive, delay, false);
+    }
+
+    private void schedule(String arena, MatchProfile profile, List<Player> participants,
+                          BooleanSupplier matchActive, long delay, boolean attemptWindowOpen) {
         BukkitTask task = Bukkit.getScheduler().runTaskLater(plugin, () -> {
             spawnTasks.remove(arena);
             if (!matchActive.getAsBoolean()) {
@@ -88,9 +93,16 @@ public final class CircuitEncounter implements Listener {
 
             Encounter existing = encounters.get(arena);
             if (existing != null && !existing.removed) {
-                // Keep polling while the disguise/reveal is active. Do not add another full
-                // encounter interval after noticing that Circuit is already present.
-                schedule(arena, profile, participants, matchActive, activeCheckDelay());
+                // Poll only to notice when the current disguise/encounter ends.
+                schedule(arena, profile, participants, matchActive, activeCheckDelay(), false);
+                return;
+            }
+
+            // A completed encounter must be followed by its configured interval. Previously,
+            // the active-check poll fell straight through into another spawn as soon as the
+            // encounter was removed, effectively ignoring interval-ticks and jitter.
+            if (firstSpawnCompleted.contains(arena) && !attemptWindowOpen) {
+                schedule(arena, profile, participants, matchActive, nextSpawnDelay(), true);
                 return;
             }
 
@@ -109,17 +121,20 @@ public final class CircuitEncounter implements Listener {
             long retryDelay = Math.max(20L,
                     plugin.getConfig().getLong("circuit.failed-spawn-retry-ticks", 40L));
             long nextDelay;
+            boolean nextAttemptWindowOpen;
             if (spawned) {
-                // Start checking for the next encounter while this one is active, so a new
-                // disguise can appear shortly after the current one expires or is resolved.
+                // Check for the next spawn only while this encounter is active.
                 nextDelay = activeCheckDelay();
+                nextAttemptWindowOpen = false;
             } else if (online.isEmpty() || shouldAttempt) {
-                // Empty matches and genuine spawn failures are retried quickly.
+                // Keep the attempt window open after an actual spawn failure.
                 nextDelay = retryDelay;
+                nextAttemptWindowOpen = attemptWindowOpen;
             } else {
                 nextDelay = nextSpawnDelay();
+                nextAttemptWindowOpen = true;
             }
-            schedule(arena, profile, participants, matchActive, nextDelay);
+            schedule(arena, profile, participants, matchActive, nextDelay, nextAttemptWindowOpen);
         }, Math.max(1L, delay));
 
         BukkitTask previous = spawnTasks.put(arena, task);
