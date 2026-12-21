@@ -36,7 +36,6 @@ import java.util.HashSet;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
 public final class CircuitEncounter implements Listener {
@@ -659,15 +658,16 @@ public final class CircuitEncounter implements Listener {
 
     private void removeHiddenHitbox(Player viewer, Zombie hitbox) {
         if (hitbox == null) return;
+        if (hitbox.isValid()) hitbox.remove();
         if (viewer != null && viewer.isOnline()) {
             try {
+                // Clear Bukkit's per-plugin hide state after the backing entity is gone.
                 viewer.showEntity(plugin, hitbox);
             } catch (RuntimeException exception) {
                 plugin.getLogger().fine("Could not clear Circuit's hidden hitbox visibility state: "
                         + exception.getMessage());
             }
         }
-        if (hitbox.isValid()) hitbox.remove();
     }
 
     private void remove(Encounter encounter) {
