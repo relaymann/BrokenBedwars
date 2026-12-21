@@ -61,10 +61,12 @@ public final class CircuitEncounter implements Listener {
             public void onPacketReceive(PacketReceiveEvent event) {
                 int entityId = Integer.MIN_VALUE;
                 if (event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY) {
-                    // PacketEvents exposes entity attacks through INTERACT_ENTITY on current
-                    // protocol versions. Accept the target ID directly instead of depending
-                    // on action decoding, which has varied between PacketEvents versions.
-                    entityId = new WrapperPlayClientInteractEntity(event).getEntityId();
+                    // Before Minecraft 26.1, attacks and right-clicks share this packet.
+                    // Only an ATTACK should reveal Circuit; ordinary interaction must not.
+                    WrapperPlayClientInteractEntity interaction = new WrapperPlayClientInteractEntity(event);
+                    if (interaction.getAction()
+                            != WrapperPlayClientInteractEntity.InteractAction.ATTACK) return;
+                    entityId = interaction.getEntityId();
                 } else if (event.getPacketType() == PacketType.Play.Client.ATTACK) {
                     entityId = new WrapperPlayClientAttack(event).getEntityId();
                 }
