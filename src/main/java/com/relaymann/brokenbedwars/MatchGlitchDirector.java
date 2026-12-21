@@ -159,6 +159,10 @@ public final class MatchGlitchDirector implements Listener {
     public void onPlayerQuit(PlayerQuitEvent event) {
         restoreInventory(event.getPlayer());
         restoreScoreboard(event.getPlayer());
+        UUID playerId = event.getPlayer().getUniqueId();
+        for (List<NullViewer> viewers : nullPlayers.values()) {
+            viewers.removeIf(viewer -> viewer.viewerId().equals(playerId));
+        }
     }
 
     @EventHandler
