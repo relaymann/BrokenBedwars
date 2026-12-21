@@ -35,6 +35,7 @@ public final class BedWarsLifecycleBridge {
     private final MatchAtmosphere matchAtmosphere;
     private final NullStalker nullStalker;
     private final FalsePlayerApparition falsePlayerApparition;
+    private final MatchGlitchDirector matchGlitchDirector;
     private final CircuitEncounter circuitEncounter;
     private final PhaseMusicController phaseMusicController;
     private final PhaseVoiceLineController phaseVoiceLineController;
@@ -48,6 +49,7 @@ public final class BedWarsLifecycleBridge {
         this.matchAtmosphere = new MatchAtmosphere(plugin);
         this.nullStalker = new NullStalker(plugin);
         this.falsePlayerApparition = new FalsePlayerApparition(plugin);
+        this.matchGlitchDirector = new MatchGlitchDirector(plugin);
         this.circuitEncounter = new CircuitEncounter(plugin);
         this.phaseMusicController = new PhaseMusicController(plugin);
         this.phaseVoiceLineController = new PhaseVoiceLineController(plugin);
@@ -188,6 +190,7 @@ public final class BedWarsLifecycleBridge {
                         falsePlayerApparition.start(id, profile, participants, () -> activeProfiles.get(id) == profile);
                         circuitEncounter.start(id, profile, participants, () -> activeProfiles.get(id) == profile);
                     }
+                    matchGlitchDirector.start(id, profile, participants, () -> activeProfiles.get(id) == profile);
                     if (profile.phase() == AnomalyPhase.BROKEN) {
                         scheduledBrokenEvents.put(id, brokenPhaseEvent.schedule(
                                 participants, profile, () -> activeProfiles.get(id) == profile));
@@ -222,6 +225,8 @@ public final class BedWarsLifecycleBridge {
                         }
                     }
                 } else if (isConcluded(state) && "RUNNING".equals(previous)) {
+                    List<Player> endingParticipants = new ArrayList<>(activeParticipants.getOrDefault(id, List.of()));
+                    matchGlitchDirector.stopWithParticipants(id, endingParticipants, true);
                     MatchProfile profile = activeProfiles.remove(id);
                     Map<java.util.UUID, PlayerMatchProfile> individual = playerProfiles.remove(id);
                     activeParticipants.remove(id);
@@ -244,6 +249,7 @@ public final class BedWarsLifecycleBridge {
                         plugin.getPostMatchDirector().onMatchConcluded(profile, participants, forceEnding);
                     }
                 } else if (isIdle(state)) {
+                    matchGlitchDirector.stopWithParticipants(id, activeParticipants.getOrDefault(id, List.of()), false);
                     forcedEndingMatches.remove(id);
                     endingQueuedMatches.remove(id);
                     phaseMusicController.stop(id);
@@ -267,6 +273,7 @@ public final class BedWarsLifecycleBridge {
             }
             for (String arena : new ArrayList<>(activeProfiles.keySet())) {
                 if (seen.containsKey(arena)) continue;
+                matchGlitchDirector.stopWithParticipants(arena, activeParticipants.getOrDefault(arena, List.of()), false);
                 activeProfiles.remove(arena);
                 forcedEndingMatches.remove(arena);
                 endingQueuedMatches.remove(arena);
@@ -412,6 +419,7 @@ public final class BedWarsLifecycleBridge {
         if (task != null) task.cancel();
         nullStalker.stopAll();
         falsePlayerApparition.stopAll();
+        matchGlitchDirector.stopAll();
         circuitEncounter.stopAll();
         matchAtmosphere.stopAll();
         if (plugin.getModelEngineBridge() != null) plugin.getModelEngineBridge().cleanupAllMatches();
