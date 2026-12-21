@@ -79,7 +79,7 @@ public final class MatchGlitchDirector implements Listener {
                 Player target = online.get(ThreadLocalRandom.current().nextInt(online.size()));
                 if (profile.phase() == AnomalyPhase.BROKEN
                         && ThreadLocalRandom.current().nextDouble() < 0.42) {
-                    distortScoreboard(target);
+                    for (Player participant : online) distortScoreboard(participant);
                 } else {
                     fakeElimination(target, online);
                 }
