@@ -72,7 +72,7 @@ public final class EndingPresentation {
         Location origin = player.getLocation().clone();
         Vector direction = origin.getDirection().setY(0).normalize();
         if (direction.lengthSquared() < 0.01) direction = new Vector(0, 0, 1);
-        Location apparition = origin.clone().add(direction.multiply(26));
+        Location apparition = origin.clone().add(direction.multiply(18));
         apparition.setY(origin.getY() - 1.0);
         apparition.setDirection(origin.toVector().subtract(apparition.toVector()));
 
@@ -95,12 +95,7 @@ public final class EndingPresentation {
                 stand.setCustomNameVisible(false);
             });
             activeCarriers.add(carrier);
-            boolean attached = plugin.getModelEngineBridge() != null
-                    && plugin.getModelEngineBridge().applyModel(carrier, BROKEN_END_MODEL);
-            if (!attached) {
-                plugin.getLogger().warning("The Ending scene could not display The Broken End because model '"
-                        + BROKEN_END_MODEL + "' is not installed.");
-            }
+            attachBrokenEndModel(carrier, 0);
             ArmorStand finalCarrier = carrier;
             scheduleTracked(45L, () -> {
                 if (!player.isOnline() || !finalCarrier.isValid()) return;
@@ -133,6 +128,18 @@ public final class EndingPresentation {
                 player.sendTitle("You win!", "", 5, 45, 10);
             });
         });
+    }
+
+    private void attachBrokenEndModel(ArmorStand carrier, int attempt) {
+        if (carrier == null || !carrier.isValid()) return;
+        ModelEngineBridge bridge = plugin.getModelEngineBridge();
+        if (bridge != null && bridge.applyModel(carrier, BROKEN_END_MODEL)) return;
+        if (attempt >= 10) {
+            plugin.getLogger().severe("The Broken End could not be displayed: ModelEngine did not attach "
+                    + "the bundled '" + BROKEN_END_MODEL + "' model after 10 attempts.");
+            return;
+        }
+        scheduleTracked(10L, () -> attachBrokenEndModel(carrier, attempt + 1));
     }
 
     private void scheduleTracked(long delay, Runnable action) {
