@@ -153,6 +153,7 @@ public final class MatchGlitchDirector implements Listener {
     @EventHandler
     public void onPlayerQuit(PlayerQuitEvent event) {
         restoreInventory(event.getPlayer());
+        restoreScoreboard(event.getPlayer());
     }
 
     @EventHandler
@@ -186,11 +187,16 @@ public final class MatchGlitchDirector implements Listener {
 
     private void restoreScoreboard(UUID playerId) {
         scoreboardRestoreTasks.remove(playerId);
-        ScoreboardSnapshot snapshot = distortedBoards.remove(playerId);
         Player player = Bukkit.getPlayer(playerId);
-        if (snapshot != null && player != null && player.isOnline()) {
-            player.setScoreboard(snapshot.scoreboard());
-        }
+        if (player != null) restoreScoreboard(player);
+    }
+
+    private void restoreScoreboard(Player player) {
+        UUID playerId = player.getUniqueId();
+        BukkitTask task = scoreboardRestoreTasks.remove(playerId);
+        if (task != null) task.cancel();
+        ScoreboardSnapshot snapshot = distortedBoards.remove(playerId);
+        if (snapshot != null) player.setScoreboard(snapshot.scoreboard());
     }
 
     private void makeNullJoin(String arena, List<Player> participants, BooleanSupplier matchStillActive) {
@@ -264,6 +270,11 @@ public final class MatchGlitchDirector implements Listener {
     }
 
     public void stopWithParticipants(String arena, List<Player> participants, boolean announceNullLeft) {
+        for (Player player : participants) {
+            if (player == null) continue;
+            restoreInventory(player);
+            restoreScoreboard(player);
+        }
         BukkitTask event = eventTasks.remove(arena);
         if (event != null) event.cancel();
         BukkitTask join = nullJoinTasks.remove(arena);
