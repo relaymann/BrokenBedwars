@@ -381,6 +381,10 @@ public final class BedWarsLifecycleBridge {
         phaseMusicController.onResourcePackLoaded(player);
     }
 
+    public boolean isPlayerInMatchWithNull(java.util.UUID playerId) {
+        return matchGlitchDirector.hasNullJoinedFor(playerId);
+    }
+
     public boolean isPlayerInBrokenMatch(java.util.UUID playerId) {
         for (Map.Entry<String, MatchProfile> entry : activeProfiles.entrySet()) {
             if (entry.getValue().phase() != AnomalyPhase.BROKEN) continue;
