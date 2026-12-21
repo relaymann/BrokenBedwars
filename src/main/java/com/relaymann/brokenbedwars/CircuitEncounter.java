@@ -40,7 +40,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
 public final class CircuitEncounter implements Listener {
-    private static final AtomicInteger NEXT_NPC_ID = new AtomicInteger(1_700_000_000);
     private static final int SPAWN_POSITION_ATTEMPTS = 24;
     private static final long TICKS_PER_SECOND = 20L;
 
@@ -51,6 +50,7 @@ public final class CircuitEncounter implements Listener {
     private final Set<String> warnedNoSafeSpawn = new HashSet<>();
     private final Map<Integer, Encounter> byNpcId = new ConcurrentHashMap<>();
     private final Map<UUID, Encounter> byHostId = new HashMap<>();
+    private final Map<UUID, Encounter> byHitboxId = new HashMap<>();
     private final PacketListenerAbstract packetListener;
 
     public CircuitEncounter(BrokenBedWarsPlugin plugin) {
@@ -222,10 +222,35 @@ public final class CircuitEncounter implements Listener {
             Location disguiseLocation = findSpawnLocation(viewer);
             if (disguiseLocation == null) continue;
 
-            Object channel = null;
+            Object channel = PacketEvents.getAPI().getPlayerManager().getChannel(viewer);
+            if (channel == null) {
+                plugin.getLogger().warning("Circuit could not access the PacketEvents channel for "
+                        + viewer.getName() + ".");
+                continue;
+            }
+
             NPC npc = null;
+            Zombie hitbox = null;
             boolean spawnSent = false;
             try {
+                // Keep a real server entity registered under the same entity ID as the
+                // client-side player disguise. Bukkit can therefore receive a normal
+                // EntityDamageByEntityEvent even if packet-based hit detection misses it.
+                hitbox = disguiseLocation.getWorld().spawn(disguiseLocation, Zombie.class, zombie -> {
+                    zombie.setInvisible(true);
+                    zombie.setSilent(true);
+                    zombie.setInvulnerable(false);
+                    zombie.setPersistent(false);
+                    zombie.setRemoveWhenFarAway(false);
+                    zombie.setCanPickupItems(false);
+                    zombie.setCollidable(false);
+                    zombie.setAI(false);
+                    zombie.setAware(false);
+                    zombie.setGravity(false);
+                    zombie.setCustomNameVisible(false);
+                });
+                viewer.hideEntity(plugin, hitbox);
+
                 Player skinSource = chooseSkinSource(participants, viewer);
                 List<TextureProperty> textures = skinSource.getPlayerProfile().getProperties().stream()
                         .filter(property -> "textures".equals(property.getName()))
@@ -235,18 +260,16 @@ public final class CircuitEncounter implements Listener {
 
                 String copiedName = skinSource.getName();
                 UserProfile profile = new UserProfile(UUID.randomUUID(), copiedName, new ArrayList<>(textures));
-                npc = new NPC(profile, NEXT_NPC_ID.getAndIncrement(),
+                npc = new NPC(profile, hitbox.getEntityId(),
                         GameMode.SURVIVAL, Component.text(copiedName), null, null, null);
                 npc.setLocation(SpigotConversionUtil.fromBukkitLocation(disguiseLocation));
                 copyEquipment(skinSource, npc);
 
-                channel = PacketEvents.getAPI().getPlayerManager().getChannel(viewer);
-                if (channel == null) continue;
                 npc.spawn(channel);
                 spawnSent = true;
                 npc.updateEquipment();
             } catch (RuntimeException exception) {
-                if (spawnSent && npc != null && channel != null) {
+                if (spawnSent && npc != null) {
                     try {
                         npc.despawn(channel);
                         PacketEvents.getAPI().getProtocolManager().sendPacket(
@@ -256,16 +279,21 @@ public final class CircuitEncounter implements Listener {
                                 + cleanupException.getMessage());
                     }
                 }
+                removeHiddenHitbox(viewer, hitbox);
                 plugin.getLogger().warning("Circuit could not create its player disguise for "
                         + viewer.getName() + ": " + exception.getMessage());
                 continue;
             }
-            if (npc == null || channel == null) continue;
+            if (npc == null || hitbox == null) {
+                removeHiddenHitbox(viewer, hitbox);
+                continue;
+            }
 
-            Encounter encounter = new Encounter(arena, viewer, disguiseLocation, npc, matchActive);
+            Encounter encounter = new Encounter(arena, viewer, disguiseLocation, npc, hitbox, matchActive);
             encounter.channels.put(viewer.getUniqueId(), channel);
             encounters.put(arena, encounter);
             byNpcId.put(npc.getId(), encounter);
+            byHitboxId.put(hitbox.getUniqueId(), encounter);
             warnedNoSafeSpawn.remove(arena);
 
             long tabDelay = Math.max(1L,
@@ -395,6 +423,7 @@ public final class CircuitEncounter implements Listener {
         encounter.revealed = true;
         byNpcId.remove(encounter.npc.getId(), encounter);
         despawnDisguise(encounter);
+        removeHiddenHitbox(encounter);
         if (encounter.monitorTask != null) encounter.monitorTask.cancel();
         if (encounter.tabTask != null) encounter.tabTask.cancel();
 
@@ -544,6 +573,16 @@ public final class CircuitEncounter implements Listener {
 
     @EventHandler
     public void onCircuitDamage(EntityDamageByEntityEvent event) {
+        Encounter disguisedCircuit = byHitboxId.get(event.getEntity().getUniqueId());
+        if (disguisedCircuit != null) {
+            event.setCancelled(true);
+            if (event.getDamager() instanceof Player attacker
+                    && attacker.getUniqueId().equals(disguisedCircuit.viewer.getUniqueId())) {
+                reveal(disguisedCircuit, attacker.getUniqueId());
+            }
+            return;
+        }
+
         Encounter damagedCircuit = byHostId.get(event.getEntity().getUniqueId());
         if (damagedCircuit != null) {
             event.setCancelled(true);
@@ -612,6 +651,25 @@ public final class CircuitEncounter implements Listener {
         encounter.channels.clear();
     }
 
+    private void removeHiddenHitbox(Encounter encounter) {
+        if (encounter == null || encounter.hitbox == null) return;
+        byHitboxId.remove(encounter.hitbox.getUniqueId(), encounter);
+        removeHiddenHitbox(encounter.viewer, encounter.hitbox);
+    }
+
+    private void removeHiddenHitbox(Player viewer, Zombie hitbox) {
+        if (hitbox == null) return;
+        if (viewer != null && viewer.isOnline()) {
+            try {
+                viewer.showEntity(plugin, hitbox);
+            } catch (RuntimeException exception) {
+                plugin.getLogger().fine("Could not clear Circuit's hidden hitbox visibility state: "
+                        + exception.getMessage());
+            }
+        }
+        if (hitbox.isValid()) hitbox.remove();
+    }
+
     private void remove(Encounter encounter) {
         if (encounter == null || encounter.removed) return;
         encounter.removed = true;
@@ -621,6 +679,7 @@ public final class CircuitEncounter implements Listener {
 
         byNpcId.remove(encounter.npc == null ? -1 : encounter.npc.getId(), encounter);
         if (encounter.npc != null) despawnDisguise(encounter);
+        removeHiddenHitbox(encounter);
         if (encounter.host != null) {
             byHostId.remove(encounter.host.getUniqueId(), encounter);
             if (encounter.host.isValid()) {
@@ -644,6 +703,7 @@ public final class CircuitEncounter implements Listener {
         for (String arena : new ArrayList<>(spawnTasks.keySet())) stop(arena);
         for (Encounter encounter : new ArrayList<>(encounters.values())) remove(encounter);
         firstSpawnCompleted.clear();
+        byHitboxId.clear();
         PacketEvents.getAPI().getEventManager().unregisterListener(packetListener);
     }
 
@@ -663,6 +723,7 @@ public final class CircuitEncounter implements Listener {
         private final Player viewer;
         private final Location disguiseLocation;
         private final NPC npc;
+        private final Zombie hitbox;
         private final BooleanSupplier matchActive;
         private final Map<UUID, Object> channels = new HashMap<>();
         private Zombie host;
@@ -680,11 +741,12 @@ public final class CircuitEncounter implements Listener {
         private int stateTicks;
 
         private Encounter(String arena, Player viewer, Location disguiseLocation, NPC npc,
-                          BooleanSupplier matchActive) {
+                          Zombie hitbox, BooleanSupplier matchActive) {
             this.arena = arena;
             this.viewer = viewer;
             this.disguiseLocation = disguiseLocation;
             this.npc = npc;
+            this.hitbox = hitbox;
             this.matchActive = matchActive;
         }
     }
