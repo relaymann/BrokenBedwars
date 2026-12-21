@@ -108,8 +108,7 @@ public final class MatchGlitchDirector {
     }
 
     private void restoreInventory(UUID playerId) {
-        BukkitTask task = inventoryRestoreTasks.remove(playerId);
-        if (task != null && task != Bukkit.getScheduler().getCurrentTask()) task.cancel();
+        inventoryRestoreTasks.remove(playerId);
         InventorySnapshot snapshot = hiddenInventories.remove(playerId);
         Player player = Bukkit.getPlayer(playerId);
         if (snapshot == null || player == null || !player.isOnline()) return;
