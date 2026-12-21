@@ -44,7 +44,7 @@ public final class NullDialogueListener implements Listener {
     }
 
     
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.LOWEST)
     public void onShoutCommand(PlayerCommandPreprocessEvent event) {
         String raw = event.getMessage().trim();
         String[] parts = raw.split("\\s+", 2);
