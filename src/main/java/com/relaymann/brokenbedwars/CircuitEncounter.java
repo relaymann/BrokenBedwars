@@ -1,16 +1,10 @@
 package com.relaymann.brokenbedwars;
 
 import com.github.retrooper.packetevents.PacketEvents;
-import com.github.retrooper.packetevents.event.PacketListenerAbstract;
-import com.github.retrooper.packetevents.event.PacketListenerPriority;
-import com.github.retrooper.packetevents.event.PacketReceiveEvent;
 import com.github.retrooper.packetevents.protocol.npc.NPC;
-import com.github.retrooper.packetevents.protocol.packettype.PacketType;
 import com.github.retrooper.packetevents.protocol.player.GameMode;
 import com.github.retrooper.packetevents.protocol.player.TextureProperty;
 import com.github.retrooper.packetevents.protocol.player.UserProfile;
-import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientAttack;
-import com.github.retrooper.packetevents.wrapper.play.client.WrapperPlayClientInteractEntity;
 import com.github.retrooper.packetevents.wrapper.play.server.WrapperPlayServerPlayerInfoRemove;
 import io.github.retrooper.packetevents.util.SpigotConversionUtil;
 import net.kyori.adventure.text.Component;
@@ -21,6 +15,7 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.inventory.ItemStack;
@@ -34,7 +29,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.HashSet;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
 
@@ -47,47 +41,15 @@ public final class CircuitEncounter implements Listener {
     private final Map<String, BukkitTask> spawnTasks = new HashMap<>();
     private final Set<String> firstSpawnCompleted = new HashSet<>();
     private final Set<String> warnedNoSafeSpawn = new HashSet<>();
-    private final Map<Integer, Encounter> byNpcId = new ConcurrentHashMap<>();
     private final Map<UUID, Encounter> byHostId = new HashMap<>();
     private final Map<UUID, Encounter> byHitboxId = new HashMap<>();
-    private final PacketListenerAbstract packetListener;
 
     public CircuitEncounter(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
         Bukkit.getPluginManager().registerEvents(this, plugin);
-        packetListener = new PacketListenerAbstract(PacketListenerPriority.HIGHEST) {
-            @Override
-            public void onPacketReceive(PacketReceiveEvent event) {
-                int entityId = Integer.MIN_VALUE;
-                if (event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY) {
-                    // Before Minecraft 26.1, attacks and right-clicks share this packet.
-                    // Only an ATTACK should reveal Circuit; ordinary interaction must not.
-                    WrapperPlayClientInteractEntity interaction = new WrapperPlayClientInteractEntity(event);
-                    if (interaction.getAction()
-                            != WrapperPlayClientInteractEntity.InteractAction.ATTACK) return;
-                    entityId = interaction.getEntityId();
-                } else if (event.getPacketType() == PacketType.Play.Client.ATTACK) {
-                    entityId = new WrapperPlayClientAttack(event).getEntityId();
-                }
-                if (entityId == Integer.MIN_VALUE) return;
-
-                Encounter encounter = byNpcId.get(entityId);
-                if (encounter == null || encounter.removed || encounter.revealed) return;
-                UUID attackerId = event.getUser().getUUID();
-                if (attackerId == null || !encounter.viewer.getUniqueId().equals(attackerId)) return;
-
-                // Cancel every interaction with this client-side disguise and reveal on
-                // the main thread. This also covers clients/protocol versions that encode
-                // the attack action differently.
-                event.setCancelled(true);
-                Bukkit.getScheduler().runTask(plugin, () -> {
-                    if (!encounter.removed && !encounter.revealed) {
-                        reveal(encounter, attackerId);
-                    }
-                });
-            }
-        };
-        PacketEvents.getAPI().getEventManager().registerListener(packetListener);
+        // Do not intercept or cancel inbound attack packets. The disguise uses a backing
+        // server entity with the same ID; Minecraft's normal entity lookup must process the
+        // attack so Bukkit can fire EntityDamageByEntityEvent for that real hitbox.
     }
 
     public boolean spawnManual(Player viewer) {
@@ -291,7 +253,6 @@ public final class CircuitEncounter implements Listener {
             Encounter encounter = new Encounter(arena, viewer, disguiseLocation, npc, hitbox, matchActive);
             encounter.channels.put(viewer.getUniqueId(), channel);
             encounters.put(arena, encounter);
-            byNpcId.put(npc.getId(), encounter);
             byHitboxId.put(hitbox.getUniqueId(), encounter);
             warnedNoSafeSpawn.remove(arena);
 
@@ -420,7 +381,6 @@ public final class CircuitEncounter implements Listener {
         }
 
         encounter.revealed = true;
-        byNpcId.remove(encounter.npc.getId(), encounter);
         despawnDisguise(encounter);
         removeHiddenHitbox(encounter);
         if (encounter.monitorTask != null) encounter.monitorTask.cancel();
@@ -570,7 +530,7 @@ public final class CircuitEncounter implements Listener {
         return true;
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.LOWEST)
     public void onCircuitDamage(EntityDamageByEntityEvent event) {
         Encounter disguisedCircuit = byHitboxId.get(event.getEntity().getUniqueId());
         if (disguisedCircuit != null) {
@@ -677,7 +637,6 @@ public final class CircuitEncounter implements Listener {
         if (encounter.tabTask != null) encounter.tabTask.cancel();
         if (encounter.chargeTask != null) encounter.chargeTask.cancel();
 
-        byNpcId.remove(encounter.npc == null ? -1 : encounter.npc.getId(), encounter);
         if (encounter.npc != null) despawnDisguise(encounter);
         removeHiddenHitbox(encounter);
         if (encounter.host != null) {
@@ -704,7 +663,6 @@ public final class CircuitEncounter implements Listener {
         for (Encounter encounter : new ArrayList<>(encounters.values())) remove(encounter);
         firstSpawnCompleted.clear();
         byHitboxId.clear();
-        PacketEvents.getAPI().getEventManager().unregisterListener(packetListener);
     }
 
     private double spawnChance(AnomalyPhase phase) {
