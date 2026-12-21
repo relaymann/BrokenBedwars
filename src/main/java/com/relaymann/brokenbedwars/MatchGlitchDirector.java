@@ -285,6 +285,7 @@ public final class MatchGlitchDirector implements Listener {
     public void stopAll() {
         for (String arena : new ArrayList<>(eventTasks.keySet())) stop(arena, false);
         for (String arena : new ArrayList<>(nullJoinTasks.keySet())) stop(arena, false);
+        for (String arena : new ArrayList<>(nullPlayers.keySet())) stop(arena, false);
         for (UUID playerId : new ArrayList<>(hiddenInventories.keySet())) restoreInventory(playerId);
         for (UUID playerId : new ArrayList<>(distortedBoards.keySet())) restoreScoreboard(playerId);
         nullPlayers.clear();
