@@ -98,3 +98,9 @@ resource-packs:
   rescan-interval-ticks: 200
   retry-delay-ticks: 200
   maximum-retries: 2
+
+
+# Temporary, client-facing match distortions. These never alter BedWars match state.
+glitches:
+  fake-elimination-duration-ticks: 50
+  wrong-scoreboard-duration-ticks: 100
