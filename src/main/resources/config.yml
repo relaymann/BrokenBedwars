@@ -41,6 +41,8 @@ circuit:
   interval-ticks: 200
   interval-jitter-ticks: 40
   disguise-lifetime-ticks: 300
+  look-trigger-duration-ticks: 100
+  look-trigger-distance: 32.0
   tab-list-removal-ticks: 20
   chase-speed: 0.52
   chase-follow-range: 256.0

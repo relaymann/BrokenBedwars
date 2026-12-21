@@ -12,6 +12,8 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
+import org.bukkit.FluidCollisionMode;
+import org.bukkit.util.RayTraceResult;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.EventHandler;
@@ -274,6 +276,20 @@ public final class CircuitEncounter implements Listener {
                     return;
                 }
                 encounter.disguiseTicks += 5L;
+
+                // A sustained, unobstructed crosshair lock reveals Circuit just like an attack.
+                if (isLookingAtDisguise(viewer, encounter.hitbox)) {
+                    encounter.lookTicks += 5L;
+                    long lookDuration = Math.max(1L,
+                            plugin.getConfig().getLong("circuit.look-trigger-duration-ticks", 100L));
+                    if (encounter.lookTicks > lookDuration) {
+                        reveal(encounter, viewer.getUniqueId());
+                        return;
+                    }
+                } else {
+                    encounter.lookTicks = 0L;
+                }
+
                 if (encounter.disguiseTicks >= lifetime) remove(encounter);
             }, 5L, 5L);
             return true;
@@ -368,6 +384,37 @@ public final class CircuitEncounter implements Listener {
             }
         }
         return null;
+    }
+
+    private boolean isLookingAtDisguise(Player viewer, Zombie hitbox) {
+        if (viewer == null || !viewer.isOnline() || hitbox == null || !hitbox.isValid()
+                || !viewer.getWorld().equals(hitbox.getWorld())) return false;
+
+        Location eye = viewer.getEyeLocation();
+        Vector direction = eye.getDirection();
+        if (direction.lengthSquared() < 0.0001) return false;
+        direction.normalize();
+
+        double maxDistance = plugin.getConfig().getDouble("circuit.look-trigger-distance", 32.0);
+        if (!Double.isFinite(maxDistance)) maxDistance = 32.0;
+        maxDistance = Math.max(1.0, Math.min(64.0, maxDistance));
+
+        // Trace the real, viewer-hidden hitbox. Other entities and solid blocks occlude it,
+        // so looking in its general direction or through a wall does not count as eye contact.
+        RayTraceResult entityHit = viewer.getWorld().rayTraceEntities(
+                eye, direction, maxDistance, 0.15,
+                entity -> !entity.getUniqueId().equals(viewer.getUniqueId()));
+        if (entityHit == null || entityHit.getHitEntity() == null
+                || !entityHit.getHitEntity().getUniqueId().equals(hitbox.getUniqueId())
+                || entityHit.getHitPosition() == null) {
+            return false;
+        }
+
+        double hitDistance = eye.toVector().distance(entityHit.getHitPosition());
+        if (!Double.isFinite(hitDistance) || hitDistance <= 0.0) return false;
+        RayTraceResult blockHit = viewer.getWorld().rayTraceBlocks(
+                eye, direction, hitDistance, FluidCollisionMode.NEVER, true);
+        return blockHit == null;
     }
 
     private void reveal(Encounter encounter, UUID attackerId) {
@@ -691,6 +738,7 @@ public final class CircuitEncounter implements Listener {
         private BukkitTask tabTask;
         private BukkitTask chargeTask;
         private long disguiseTicks;
+        private long lookTicks;
         private Player attacker;
         private boolean tabRemoved;
         private boolean revealed;
