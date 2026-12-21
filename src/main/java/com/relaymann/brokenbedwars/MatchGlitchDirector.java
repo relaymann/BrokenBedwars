@@ -54,13 +54,18 @@ public final class MatchGlitchDirector implements Listener {
                       BooleanSupplier matchStillActive) {
         stop(arena, false);
         if (profile.phase().ordinal() >= AnomalyPhase.CORRUPTED.ordinal()) {
-            long delay = randomTicks(100L, 240L);
-            nullJoinTasks.put(arena, Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                nullJoinTasks.remove(arena);
-                if (matchStillActive.getAsBoolean() && !nullPlayers.containsKey(arena)) {
-                    makeNullJoin(arena, participants, matchStillActive);
-                }
-            }, delay));
+            double joinChance = profile.phase() == AnomalyPhase.BROKEN
+                    ? 1.0
+                    : plugin.getConfig().getDouble("null.match-join-chance-corrupted", 0.75);
+            if (ThreadLocalRandom.current().nextDouble() < joinChance) {
+                long delay = randomTicks(100L, 240L);
+                nullJoinTasks.put(arena, Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                    nullJoinTasks.remove(arena);
+                    if (matchStillActive.getAsBoolean() && !nullPlayers.containsKey(arena)) {
+                        makeNullJoin(arena, participants, matchStillActive);
+                    }
+                }, delay));
+            }
         }
         if (profile.phase().ordinal() < AnomalyPhase.DISTURBED.ordinal()) return;
         scheduleNext(arena, profile, participants, matchStillActive,
@@ -154,6 +159,10 @@ public final class MatchGlitchDirector implements Listener {
     public void onPlayerQuit(PlayerQuitEvent event) {
         restoreInventory(event.getPlayer());
         restoreScoreboard(event.getPlayer());
+        UUID playerId = event.getPlayer().getUniqueId();
+        for (List<NullViewer> viewers : nullPlayers.values()) {
+            viewers.removeIf(viewer -> viewer.viewerId().equals(playerId));
+        }
     }
 
     @EventHandler
@@ -258,6 +267,15 @@ public final class MatchGlitchDirector implements Listener {
                 plugin.getLogger().fine("Could not clean up Null's fake player entry: " + exception.getMessage());
             }
         }
+    }
+
+    public boolean hasNullJoinedFor(UUID playerId) {
+        for (List<NullViewer> viewers : nullPlayers.values()) {
+            for (NullViewer viewer : viewers) {
+                if (viewer.viewerId().equals(playerId)) return true;
+            }
+        }
+        return false;
     }
 
     public void stop(String arena, boolean announceNullLeft) {
