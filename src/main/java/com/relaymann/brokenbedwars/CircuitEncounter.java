@@ -226,8 +226,9 @@ public final class CircuitEncounter implements Listener {
                 npc.setLocation(SpigotConversionUtil.fromBukkitLocation(disguiseLocation));
                 copyEquipment(skinSource, npc);
 
-                npc.spawn(channel);
+                // Mark before writing packets so a partial send is also cleaned up on failure.
                 spawnSent = true;
+                npc.spawn(channel);
                 npc.updateEquipment();
             } catch (RuntimeException exception) {
                 if (spawnSent && npc != null) {
