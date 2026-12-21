@@ -56,26 +56,34 @@ public final class CircuitEncounter implements Listener {
     public CircuitEncounter(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
         Bukkit.getPluginManager().registerEvents(this, plugin);
-        packetListener = new PacketListenerAbstract(PacketListenerPriority.NORMAL) {
+        packetListener = new PacketListenerAbstract(PacketListenerPriority.HIGHEST) {
             @Override
             public void onPacketReceive(PacketReceiveEvent event) {
                 int entityId = Integer.MIN_VALUE;
-                if (event.getPacketType() == PacketType.Play.Client.ATTACK) {
+                if (event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY) {
+                    // PacketEvents exposes entity attacks through INTERACT_ENTITY on current
+                    // protocol versions. Accept the target ID directly instead of depending
+                    // on action decoding, which has varied between PacketEvents versions.
+                    entityId = new WrapperPlayClientInteractEntity(event).getEntityId();
+                } else if (event.getPacketType() == PacketType.Play.Client.ATTACK) {
                     entityId = new WrapperPlayClientAttack(event).getEntityId();
-                } else if (event.getPacketType() == PacketType.Play.Client.INTERACT_ENTITY) {
-                    WrapperPlayClientInteractEntity packet = new WrapperPlayClientInteractEntity(event);
-                    if (packet.getAction() == WrapperPlayClientInteractEntity.InteractAction.ATTACK) {
-                        entityId = packet.getEntityId();
-                    }
                 }
                 if (entityId == Integer.MIN_VALUE) return;
 
                 Encounter encounter = byNpcId.get(entityId);
-                if (encounter == null) return;
+                if (encounter == null || encounter.removed || encounter.revealed) return;
                 UUID attackerId = event.getUser().getUUID();
-                if (!encounter.viewer.getUniqueId().equals(attackerId)) return;
+                if (attackerId == null || !encounter.viewer.getUniqueId().equals(attackerId)) return;
+
+                // Cancel every interaction with this client-side disguise and reveal on
+                // the main thread. This also covers clients/protocol versions that encode
+                // the attack action differently.
                 event.setCancelled(true);
-                Bukkit.getScheduler().runTask(plugin, () -> reveal(encounter, attackerId));
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (!encounter.removed && !encounter.revealed) {
+                        reveal(encounter, attackerId);
+                    }
+                });
             }
         };
         PacketEvents.getAPI().getEventManager().registerListener(packetListener);
