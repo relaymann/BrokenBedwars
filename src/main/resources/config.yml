@@ -30,7 +30,8 @@ integration:
   poll-interval-ticks: 5
 
 null:
-  # Null never spawns in Normal. Encounters become closer in later phases.
+  # Null never spawns in Normal. Match join is guaranteed in Broken and 75% in Corrupted.
+  match-join-chance-corrupted: 0.75
   stalk-interval-ticks: 600
 
 circuit:
