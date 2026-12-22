@@ -7,6 +7,9 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
@@ -17,9 +20,13 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
 
-public final class MatchAtmosphere {
+public final class MatchAtmosphere implements Listener {
     private final BrokenBedWarsPlugin plugin;
     private final Map<String, BukkitTask> torchTasks = new HashMap<>();
+    private final Map<String, BukkitTask> lightingFailureTasks = new HashMap<>();
+    private final Map<UUID, Map<Location, org.bukkit.block.data.BlockData>> failedLightingBlocks = new HashMap<>();
+    private final Map<UUID, BukkitTask> lightingRestoreTasks = new HashMap<>();
+    private final Map<UUID, String> lightingFailureArenas = new HashMap<>();
     private final Map<String, BukkitTask> ambientFogTasks = new HashMap<>();
     private final Map<UUID, BukkitTask> personalFogTasks = new HashMap<>();
     private final Map<UUID, String> personalFogArenas = new HashMap<>();
@@ -31,6 +38,7 @@ public final class MatchAtmosphere {
 
     public MatchAtmosphere(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
+        Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
     public void start(String arena, MatchProfile profile, List<Player> participants,
@@ -60,6 +68,22 @@ public final class MatchAtmosphere {
             }
         }, 80L, interval);
         torchTasks.put(arena, torchTask);
+
+        long lightingInterval = Math.max(100L,
+                plugin.getConfig().getLong("lighting.failure-check-interval-ticks", 300L));
+        BukkitTask lightingTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            if (!matchStillActive.getAsBoolean()) {
+                stop(arena);
+                return;
+            }
+            for (Player player : participants) {
+                if (player.isOnline()
+                        && ThreadLocalRandom.current().nextDouble() < lightingFailureChance(profile.phase())) {
+                    triggerLightingFailure(arena, player);
+                }
+            }
+        }, lightingInterval, lightingInterval);
+        lightingFailureTasks.put(arena, lightingTask);
 
         if (profile.phase() == AnomalyPhase.CORRUPTED || profile.phase() == AnomalyPhase.BROKEN) {
             int density = profile.phase() == AnomalyPhase.BROKEN ? 3 : 1;
@@ -153,6 +177,95 @@ public final class MatchAtmosphere {
         }
     }
 
+    private double lightingFailureChance(AnomalyPhase phase) {
+        String key = switch (phase) {
+            case NORMAL -> null;
+            case UNUSUAL -> "unusual";
+            case DISTURBED -> "disturbed";
+            case CORRUPTED -> "corrupted";
+            case BROKEN -> "broken";
+        };
+        if (key == null) return 0.0;
+        double chance = plugin.getConfig().getDouble("lighting.failure-chance." + key,
+                switch (phase) {
+                    case UNUSUAL -> 0.03;
+                    case DISTURBED -> 0.06;
+                    case CORRUPTED -> 0.10;
+                    case BROKEN -> 0.16;
+                    case NORMAL -> 0.0;
+                });
+        if (!Double.isFinite(chance)) return 0.0;
+        return Math.max(0.0, Math.min(1.0, chance));
+    }
+
+    private void triggerLightingFailure(String arena, Player player) {
+        UUID playerId = player.getUniqueId();
+        if (failedLightingBlocks.containsKey(playerId)) return;
+
+        Location center = player.getLocation();
+        var world = center.getWorld();
+        Map<Location, org.bukkit.block.data.BlockData> affected = new HashMap<>();
+        for (int x = -6; x <= 6; x++) {
+            int blockX = center.getBlockX() + x;
+            for (int z = -6; z <= 6; z++) {
+                int blockZ = center.getBlockZ() + z;
+                if (!world.isChunkLoaded(blockX >> 4, blockZ >> 4)) continue;
+                for (int y = Math.max(world.getMinHeight(), center.getBlockY() - 3);
+                     y <= Math.min(world.getMaxHeight() - 1, center.getBlockY() + 4); y++) {
+                    Block block = world.getBlockAt(blockX, y, blockZ);
+                    if (!isLightingFixture(block.getType()) || affected.size() >= 18) continue;
+                    affected.put(block.getLocation(), block.getBlockData().clone());
+                }
+            }
+        }
+        if (affected.isEmpty()) return;
+
+        failedLightingBlocks.put(playerId, affected);
+        lightingFailureArenas.put(playerId, arena);
+        for (Location location : affected.keySet()) {
+            player.sendBlockChange(location, Material.AIR.createBlockData());
+        }
+        player.playSound(player.getLocation(), "minecraft:block.redstone_torch.burnout", 0.55f, 0.7f);
+
+        long minimum = Math.max(2L, plugin.getConfig().getLong("lighting.failure-duration-min-ticks", 8L));
+        long maximum = Math.max(minimum, plugin.getConfig().getLong("lighting.failure-duration-max-ticks", 18L));
+        long duration = maximum == minimum ? minimum
+                : ThreadLocalRandom.current().nextLong(minimum, maximum + 1L);
+        lightingRestoreTasks.put(playerId, Bukkit.getScheduler().runTaskLater(
+                plugin, () -> restoreLightingFailure(playerId), duration));
+    }
+
+    private static boolean isLightingFixture(Material material) {
+        return material == Material.TORCH || material == Material.WALL_TORCH
+                || material == Material.SOUL_TORCH || material == Material.SOUL_WALL_TORCH
+                || material == Material.LANTERN || material == Material.SOUL_LANTERN
+                || material == Material.GLOWSTONE || material == Material.SEA_LANTERN
+                || material == Material.SHROOMLIGHT || material == Material.REDSTONE_LAMP
+                || material == Material.END_ROD || material == Material.JACK_O_LANTERN;
+    }
+
+    private void restoreLightingFailure(UUID playerId) {
+        BukkitTask task = lightingRestoreTasks.remove(playerId);
+        if (task != null) task.cancel();
+        Map<Location, org.bukkit.block.data.BlockData> affected = failedLightingBlocks.remove(playerId);
+        lightingFailureArenas.remove(playerId);
+        if (affected == null || affected.isEmpty()) return;
+
+        Player viewer = Bukkit.getPlayer(playerId);
+        if (viewer == null || !viewer.isOnline()) return;
+        for (Location location : affected.keySet()) {
+            if (!viewer.getWorld().equals(location.getWorld())) continue;
+            if (!location.getWorld().isChunkLoaded(
+                    location.getBlockX() >> 4, location.getBlockZ() >> 4)) continue;
+            viewer.sendBlockChange(location, location.getBlock().getBlockData());
+        }
+    }
+
+    @EventHandler
+    public void onLightingViewerQuit(PlayerQuitEvent event) {
+        restoreLightingFailure(event.getPlayer().getUniqueId());
+    }
+
     private void tryExtinguishNearbyTorch(Player player, AnomalyPhase phase) {
         double chance = switch (phase) {
             case NORMAL -> 0.0;
@@ -244,6 +357,11 @@ public final class MatchAtmosphere {
     }
 
     public void stop(String arena) {
+        BukkitTask lighting = lightingFailureTasks.remove(arena);
+        if (lighting != null) lighting.cancel();
+        for (UUID playerId : new ArrayList<>(lightingFailureArenas.keySet())) {
+            if (arena.equals(lightingFailureArenas.get(playerId))) restoreLightingFailure(playerId);
+        }
         BukkitTask corruption = corruptionTasks.remove(arena);
         if (corruption != null) corruption.cancel();
         BukkitTask restore = restoreTasks.remove(arena);
@@ -259,7 +377,9 @@ public final class MatchAtmosphere {
     }
 
     public void stopAll() {
+        for (String arena : new ArrayList<>(lightingFailureTasks.keySet())) stop(arena);
         for (String arena : new ArrayList<>(torchTasks.keySet())) stop(arena);
+        for (UUID playerId : new ArrayList<>(failedLightingBlocks.keySet())) restoreLightingFailure(playerId);
         for (String arena : new ArrayList<>(ambientFogTasks.keySet())) stop(arena);
         for (UUID playerId : new ArrayList<>(personalFogTasks.keySet())) stopPersonalFog(playerId);
         for (Map.Entry<UUID, PlayerTimeSnapshot> entry : new ArrayList<>(originalPlayerTimes.entrySet())) {
