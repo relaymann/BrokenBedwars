@@ -197,7 +197,11 @@ tasks.register('verifyBundledAudio') {
             'resource-pack/assets/brokenbedwars/sounds/voice/can_you_hear_me.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/stop.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/its_not_over.ogg',
-            'resource-pack/assets/brokenbedwars/sounds/voice/why_are_you_still_playing.ogg'
+            'resource-pack/assets/brokenbedwars/sounds/voice/why_are_you_still_playing.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/misc/im_still_here.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/misc/dont_trust_the_server.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/misc/thats_not_there_alone.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/misc/can_anyone_hear_me.ogg'
         ]
 
         def zip = new java.util.zip.ZipFile(jarFile)
