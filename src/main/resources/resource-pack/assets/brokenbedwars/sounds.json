@@ -183,5 +183,33 @@
         "name": "brokenbedwars:voice/shopkeeper/you_should_leave"
       }
     ]
+  },
+  "voice/misc/im_still_here": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/misc/im_still_here"
+      }
+    ]
+  },
+  "voice/misc/dont_trust_the_server": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/misc/dont_trust_the_server"
+      }
+    ]
+  },
+  "voice/misc/thats_not_there_alone": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/misc/thats_not_there_alone"
+      }
+    ]
+  },
+  "voice/misc/can_anyone_hear_me": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/misc/can_anyone_hear_me"
+      }
+    ]
   }
 }
