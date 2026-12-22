@@ -33,6 +33,13 @@ lines:
     why_are_you_staring: brokenbedwars:voice/why_are_you_staring
     i_told_you_to_leave: brokenbedwars:voice/i_told_you_to_leave
     its_listening: brokenbedwars:voice/its_listening
+  shopkeeper:
+    you_came_back: brokenbedwars:voice/shopkeeper/you_came_back
+    dont_buy_anything: brokenbedwars:voice/shopkeeper/dont_buy_anything
+    he_was_just_here: brokenbedwars:voice/shopkeeper/he_was_just_here
+    please_dont_look: brokenbedwars:voice/shopkeeper/please_dont_look
+    i_dont_remember_selling_that: brokenbedwars:voice/shopkeeper/i_dont_remember_selling_that
+    you_should_leave: brokenbedwars:voice/shopkeeper/you_should_leave
 
 cooldowns:
   npc:
@@ -58,6 +65,13 @@ cooldowns:
     why_are_you_staring: 120000
     i_told_you_to_leave: 150000
     its_listening: 180000
+  shopkeeper:
+    you_came_back: 150000
+    dont_buy_anything: 180000
+    he_was_just_here: 180000
+    please_dont_look: 150000
+    i_dont_remember_selling_that: 150000
+    you_should_leave: 180000
 
 volume:
   npc:
@@ -83,6 +97,13 @@ volume:
     why_are_you_staring: 0.55
     i_told_you_to_leave: 0.58
     its_listening: 0.50
+  shopkeeper:
+    you_came_back: 0.48
+    dont_buy_anything: 0.52
+    he_was_just_here: 0.50
+    please_dont_look: 0.48
+    i_dont_remember_selling_that: 0.52
+    you_should_leave: 0.55
 
 pitch:
   npc:
@@ -108,3 +129,10 @@ pitch:
     why_are_you_staring: 0.90
     i_told_you_to_leave: 0.85
     its_listening: 0.85
+  shopkeeper:
+    you_came_back: 0.92
+    dont_buy_anything: 0.88
+    he_was_just_here: 0.90
+    please_dont_look: 0.86
+    i_dont_remember_selling_that: 0.95
+    you_should_leave: 0.90
