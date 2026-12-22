@@ -76,6 +76,19 @@ public final class NullDialogueListener implements Listener {
 
         lastReplyAt.put(player.getUniqueId(), now);
         player.sendMessage(response);
+
+        if (containsWord(message, "null")) {
+            int mentions = nullMentionCounts.getOrDefault(playerId, 0);
+            String voiceLine = switch (Math.min(mentions, 5)) {
+                case 3 -> "you_shouldnt_remember";
+                case 4 -> "its_listening";
+                case 5 -> "you_know_too_much";
+                default -> null;
+            };
+            if (voiceLine != null) {
+                plugin.getVoiceLineService().play(player, "null." + voiceLine);
+            }
+        }
     }
 
     @EventHandler
