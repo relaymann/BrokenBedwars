@@ -25,6 +25,14 @@ lines:
       stop: brokenbedwars:voice/stop
       i_can_see_you: brokenbedwars:voice/i_can_see_you
       you_shouldnt_be_here: brokenbedwars:voice/you_shouldnt_be_here
+  null:
+    please_dont_leave_me_here: brokenbedwars:voice/please_dont_leave_me_here
+    you_shouldnt_remember: brokenbedwars:voice/you_shouldnt_remember
+    you_know_too_much: brokenbedwars:voice/you_know_too_much
+    i_know_youre_there: brokenbedwars:voice/i_know_youre_there
+    why_are_you_staring: brokenbedwars:voice/why_are_you_staring
+    i_told_you_to_leave: brokenbedwars:voice/i_told_you_to_leave
+    its_listening: brokenbedwars:voice/its_listening
 
 cooldowns:
   npc:
@@ -42,6 +50,14 @@ cooldowns:
       stop: 140000
       i_can_see_you: 180000
       you_shouldnt_be_here: 180000
+  null:
+    please_dont_leave_me_here: 180000
+    you_shouldnt_remember: 150000
+    you_know_too_much: 180000
+    i_know_youre_there: 120000
+    why_are_you_staring: 120000
+    i_told_you_to_leave: 150000
+    its_listening: 180000
 
 volume:
   npc:
@@ -59,6 +75,14 @@ volume:
       stop: 0.55
       i_can_see_you: 0.55
       you_shouldnt_be_here: 0.55
+  null:
+    please_dont_leave_me_here: 0.58
+    you_shouldnt_remember: 0.58
+    you_know_too_much: 0.58
+    i_know_youre_there: 0.52
+    why_are_you_staring: 0.55
+    i_told_you_to_leave: 0.58
+    its_listening: 0.50
 
 pitch:
   npc:
@@ -76,3 +100,11 @@ pitch:
       stop: 0.9
       i_can_see_you: 1.0
       you_shouldnt_be_here: 0.95
+  null:
+    please_dont_leave_me_here: 0.88
+    you_shouldnt_remember: 0.90
+    you_know_too_much: 0.92
+    i_know_youre_there: 0.90
+    why_are_you_staring: 0.90
+    i_told_you_to_leave: 0.85
+    its_listening: 0.85
