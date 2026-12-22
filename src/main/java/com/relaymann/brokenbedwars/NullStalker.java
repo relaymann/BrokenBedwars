@@ -165,6 +165,21 @@ public final class NullStalker {
                         case NORMAL -> "...";
                     };
                     target.sendMessage("Null: " + response);
+                    String voiceLine = switch (phase) {
+                        case UNUSUAL -> "why_are_you_staring";
+                        case DISTURBED -> "i_know_youre_there";
+                        case CORRUPTED -> ThreadLocalRandom.current().nextBoolean()
+                                ? "i_know_youre_there" : "i_told_you_to_leave";
+                        case BROKEN -> switch (ThreadLocalRandom.current().nextInt(3)) {
+                            case 0 -> "please_dont_leave_me_here";
+                            case 1 -> "i_told_you_to_leave";
+                            default -> "i_know_youre_there";
+                        };
+                        case NORMAL -> null;
+                    };
+                    if (voiceLine != null) {
+                        plugin.getVoiceLineService().play(target, "null." + voiceLine);
+                    }
                     target.playSound(target.getLocation(), "minecraft:entity.enderman.stare", 0.85f, 0.65f);
                     target.playSound(target.getLocation(), "minecraft:ambient.cave", 1.0f, 0.65f);
                     if (triggerFog) {
