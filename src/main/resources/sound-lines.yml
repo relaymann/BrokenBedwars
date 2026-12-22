@@ -33,6 +33,11 @@ lines:
     why_are_you_staring: brokenbedwars:voice/why_are_you_staring
     i_told_you_to_leave: brokenbedwars:voice/i_told_you_to_leave
     its_listening: brokenbedwars:voice/its_listening
+  misc:
+    im_still_here: brokenbedwars:voice/misc/im_still_here
+    dont_trust_the_server: brokenbedwars:voice/misc/dont_trust_the_server
+    thats_not_there_alone: brokenbedwars:voice/misc/thats_not_there_alone
+    can_anyone_hear_me: brokenbedwars:voice/misc/can_anyone_hear_me
   shopkeeper:
     you_came_back: brokenbedwars:voice/shopkeeper/you_came_back
     dont_buy_anything: brokenbedwars:voice/shopkeeper/dont_buy_anything
@@ -65,6 +70,11 @@ cooldowns:
     why_are_you_staring: 120000
     i_told_you_to_leave: 150000
     its_listening: 180000
+  misc:
+    im_still_here: 240000
+    dont_trust_the_server: 300000
+    thats_not_there_alone: 300000
+    can_anyone_hear_me: 240000
   shopkeeper:
     you_came_back: 150000
     dont_buy_anything: 180000
@@ -97,6 +107,11 @@ volume:
     why_are_you_staring: 0.55
     i_told_you_to_leave: 0.58
     its_listening: 0.50
+  misc:
+    im_still_here: 0.42
+    dont_trust_the_server: 0.38
+    thats_not_there_alone: 0.42
+    can_anyone_hear_me: 0.40
   shopkeeper:
     you_came_back: 0.48
     dont_buy_anything: 0.52
@@ -129,6 +144,11 @@ pitch:
     why_are_you_staring: 0.90
     i_told_you_to_leave: 0.85
     its_listening: 0.85
+  misc:
+    im_still_here: 0.94
+    dont_trust_the_server: 0.90
+    thats_not_there_alone: 0.92
+    can_anyone_hear_me: 0.95
   shopkeeper:
     you_came_back: 0.92
     dont_buy_anything: 0.88
