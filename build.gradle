@@ -26,7 +26,6 @@ java {
 }
 
 def bundledAudioArchive = layout.projectDirectory.file('src/main/resources/audio-assets.zip')
-def nullVoiceArchive = layout.projectDirectory.file('src/main/resources/null-voice-assets.zip')
 
 processResources {
     filteringCharset = 'UTF-8'
@@ -37,11 +36,6 @@ processResources {
     // Extract the committed source archive into the plugin's resource-pack directory.
     if (bundledAudioArchive.asFile.exists()) {
         from(zipTree(bundledAudioArchive)) {
-            into 'resource-pack'
-        }
-    }
-    if (nullVoiceArchive.asFile.exists()) {
-        from(zipTree(nullVoiceArchive)) {
             into 'resource-pack'
         }
     }
@@ -108,6 +102,12 @@ tasks.register('verifyBundledAudio') {
             'resource-pack/assets/brokenbedwars/sounds/voice/why_are_you_staring.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/i_told_you_to_leave.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/its_listening.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/shopkeeper/you_came_back.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/shopkeeper/dont_buy_anything.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/shopkeeper/he_was_just_here.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/shopkeeper/please_dont_look.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/shopkeeper/i_dont_remember_selling_that.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/shopkeeper/you_should_leave.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/are_you_there.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/hello.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/dont_turn_around.ogg',
