@@ -48,7 +48,7 @@ public final class BedWarsLifecycleBridge {
         this.plugin = plugin;
         this.brokenPhaseEvent = new BrokenPhaseEvent(plugin);
         this.matchAtmosphere = new MatchAtmosphere(plugin);
-        this.nullStalker = new NullStalker(plugin);
+        this.nullStalker = new NullStalker(plugin, matchAtmosphere);
         this.falsePlayerApparition = new FalsePlayerApparition(plugin);
         this.matchGlitchDirector = new MatchGlitchDirector(plugin);
         this.matchChatAnomalyDirector = new MatchChatAnomalyDirector(plugin);
