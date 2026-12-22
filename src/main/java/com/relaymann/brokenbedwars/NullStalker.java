@@ -21,9 +21,9 @@ public final class NullStalker {
     private final Map<String, BukkitTask> matchTasks = new HashMap<>();
     private final Map<String, List<Apparition>> apparitions = new HashMap<>();
 
-    public NullStalker(BrokenBedWarsPlugin plugin) {
+    public NullStalker(BrokenBedWarsPlugin plugin, MatchAtmosphere atmosphere) {
         this.plugin = plugin;
-        this.atmosphere = new MatchAtmosphere(plugin);
+        this.atmosphere = atmosphere;
     }
 
     public boolean spawnManual(Player target) {
@@ -40,7 +40,6 @@ public final class NullStalker {
                       java.util.function.BooleanSupplier matchStillActive) {
         if (profile.phase() == AnomalyPhase.NORMAL) return;
         stop(arena);
-        atmosphere.start(arena, profile, participants, matchStillActive);
         long interval = Math.max(200L, plugin.getConfig().getLong("null.stalk-interval-ticks", 600L));
         long initialDelay = ThreadLocalRandom.current().nextLong(100L, 301L);
         long cadence = Math.max(100L, interval + ThreadLocalRandom.current().nextLong(-100L, 101L));
@@ -226,7 +225,6 @@ public final class NullStalker {
     }
 
     public void stop(String arena) {
-        atmosphere.stop(arena);
         BukkitTask task = matchTasks.remove(arena);
         if (task != null) task.cancel();
         List<Apparition> active = apparitions.remove(arena);
