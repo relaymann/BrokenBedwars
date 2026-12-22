@@ -141,5 +141,47 @@
         "name": "brokenbedwars:voice/its_listening"
       }
     ]
+  },
+  "voice/shopkeeper/you_came_back": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/shopkeeper/you_came_back"
+      }
+    ]
+  },
+  "voice/shopkeeper/dont_buy_anything": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/shopkeeper/dont_buy_anything"
+      }
+    ]
+  },
+  "voice/shopkeeper/he_was_just_here": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/shopkeeper/he_was_just_here"
+      }
+    ]
+  },
+  "voice/shopkeeper/please_dont_look": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/shopkeeper/please_dont_look"
+      }
+    ]
+  },
+  "voice/shopkeeper/i_dont_remember_selling_that": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/shopkeeper/i_dont_remember_selling_that"
+      }
+    ]
+  },
+  "voice/shopkeeper/you_should_leave": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/shopkeeper/you_should_leave"
+      }
+    ]
   }
 }
