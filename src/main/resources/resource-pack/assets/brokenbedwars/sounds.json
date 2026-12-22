@@ -92,5 +92,54 @@
         "name": "brokenbedwars:voice/are_you_there"
       }
     ]
+  },
+  "voice/please_dont_leave_me_here": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/please_dont_leave_me_here"
+      }
+    ]
+  },
+  "voice/you_shouldnt_remember": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/you_shouldnt_remember"
+      }
+    ]
+  },
+  "voice/you_know_too_much": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/you_know_too_much"
+      }
+    ]
+  },
+  "voice/i_know_youre_there": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/i_know_youre_there"
+      }
+    ]
+  },
+  "voice/why_are_you_staring": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/why_are_you_staring"
+      }
+    ]
+  },
+  "voice/i_told_you_to_leave": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/i_told_you_to_leave"
+      }
+    ]
+  },
+  "voice/its_listening": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/its_listening"
+      }
+    ]
   }
 }
