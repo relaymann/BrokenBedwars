@@ -149,14 +149,35 @@ public final class NullStalker {
             }
             if (isStaringAt(target, figure)) {
                 apparition.gazeTicks += 2;
-                if (apparition.gazeTicks >= 60) {
+                int reactionTicks = Math.max(20,
+                        plugin.getConfig().getInt("null.stare-reaction-ticks", 60));
+                if (apparition.gazeTicks >= reactionTicks && !apparition.reacted) {
+                    apparition.reacted = true;
+                    Location reactionLocation = figure.getLocation().clone();
+                    reactionLocation.setDirection(target.getEyeLocation().toVector()
+                            .subtract(reactionLocation.toVector()));
+                    figure.teleport(reactionLocation);
+
+                    String response = switch (phase) {
+                        case UNUSUAL -> plugin.getConfig().getString("null.stare-responses.unusual", "...");
+                        case DISTURBED -> plugin.getConfig().getString("null.stare-responses.disturbed", "Stop looking.");
+                        case CORRUPTED -> plugin.getConfig().getString("null.stare-responses.corrupted", "I can see you.");
+                        case BROKEN -> plugin.getConfig().getString("null.stare-responses.broken", "You shouldn't be here.");
+                        case NORMAL -> "...";
+                    };
+                    target.sendMessage("Null: " + response);
+                    target.playSound(target.getLocation(), "minecraft:entity.enderman.stare", 0.85f, 0.65f);
                     target.playSound(target.getLocation(), "minecraft:ambient.cave", 1.0f, 0.65f);
                     if (triggerFog) {
                         atmosphere.triggerFog(arena, target, phase, () -> matchStillActive.getAsBoolean()
                                 && participants.stream().anyMatch(participant ->
                                 participant.getUniqueId().equals(target.getUniqueId())));
                     }
-                    removeApparition(arena, apparition);
+                    if (apparition.vanishTask != null) apparition.vanishTask.cancel();
+                    long vanishDelay = Math.max(1L,
+                            plugin.getConfig().getLong("null.stare-reaction-vanish-delay-ticks", 8L));
+                    apparition.vanishTask = Bukkit.getScheduler().runTaskLater(plugin,
+                            () -> removeApparition(arena, apparition), vanishDelay);
                 }
             } else {
                 apparition.gazeTicks = 0;
@@ -236,6 +257,7 @@ public final class NullStalker {
         private BukkitTask vanishTask;
         private BukkitTask gazeTask;
         private boolean removed;
+        private boolean reacted;
         private int gazeTicks;
 
         private Apparition(UUID targetId, ArmorStand figure) {
