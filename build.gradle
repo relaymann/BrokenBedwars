@@ -26,8 +26,82 @@ java {
 }
 
 def bundledAudioArchive = layout.projectDirectory.file('src/main/resources/audio-assets.zip')
+def voiceAssetsPartsDirectory = layout.projectDirectory.dir('src/main/voice-assets-parts')
+def generatedVoiceAssetsArchive = layout.buildDirectory.file('generated/voice-assets/voice-assets.zip')
+
+tasks.register('prepareVoiceAssetsArchive') {
+    group = 'build'
+    description = 'Reassembles and validates the bundled Null and shopkeeper voice recordings.'
+    inputs.dir voiceAssetsPartsDirectory
+    outputs.file generatedVoiceAssetsArchive
+
+    doLast {
+        def partFiles = fileTree(voiceAssetsPartsDirectory).matching {
+            include '*.b64'
+        }.files.sort { left, right -> left.name <=> right.name }
+
+        if (partFiles.size() != 13) {
+            throw new GradleException("Expected 13 voice audio archive parts, found ${partFiles.size()}.")
+        }
+
+        def expectedPartNames = (1..13).collect { String.format('%02d.b64', it) }
+        def actualPartNames = partFiles.collect { it.name }
+        if (actualPartNames != expectedPartNames) {
+            throw new GradleException("Voice audio archive parts are incomplete or out of order: ${actualPartNames.join(', ')}")
+        }
+
+        def encoded = partFiles.collect { it.getText('UTF-8').trim() }.join()
+        if (encoded.length() != 100672) {
+            throw new GradleException("Voice audio archive has an unexpected Base64 length: ${encoded.length()}.")
+        }
+
+        byte[] archiveBytes
+        try {
+            archiveBytes = java.util.Base64.decoder.decode(encoded)
+        } catch (IllegalArgumentException exception) {
+            throw new GradleException('Voice audio archive parts contain invalid Base64 data.', exception)
+        }
+
+        def archiveFile = generatedVoiceAssetsArchive.get().asFile
+        archiveFile.parentFile.mkdirs()
+        archiveFile.bytes = archiveBytes
+
+        def requiredAudio = [
+            'assets/brokenbedwars/sounds/voice/please_dont_leave_me_here.ogg',
+            'assets/brokenbedwars/sounds/voice/you_shouldnt_remember.ogg',
+            'assets/brokenbedwars/sounds/voice/you_know_too_much.ogg',
+            'assets/brokenbedwars/sounds/voice/i_know_youre_there.ogg',
+            'assets/brokenbedwars/sounds/voice/why_are_you_staring.ogg',
+            'assets/brokenbedwars/sounds/voice/i_told_you_to_leave.ogg',
+            'assets/brokenbedwars/sounds/voice/its_listening.ogg',
+            'assets/brokenbedwars/sounds/voice/shopkeeper/you_came_back.ogg',
+            'assets/brokenbedwars/sounds/voice/shopkeeper/dont_buy_anything.ogg',
+            'assets/brokenbedwars/sounds/voice/shopkeeper/he_was_just_here.ogg',
+            'assets/brokenbedwars/sounds/voice/shopkeeper/please_dont_look.ogg',
+            'assets/brokenbedwars/sounds/voice/shopkeeper/i_dont_remember_selling_that.ogg',
+            'assets/brokenbedwars/sounds/voice/shopkeeper/you_should_leave.ogg'
+        ]
+
+        new java.util.zip.ZipFile(archiveFile).withCloseable { zip ->
+            def missing = requiredAudio.findAll { entryName ->
+                def entry = zip.getEntry(entryName)
+                if (entry == null) return true
+                zip.getInputStream(entry).withCloseable { input ->
+                    byte[] bytes = input.readAllBytes()
+                    bytes.length == 0
+                }
+            }
+            if (!missing.isEmpty()) {
+                throw new GradleException("Voice audio archive is corrupt or missing entries: ${missing.join(', ')}")
+            }
+        }
+
+        logger.lifecycle("Reassembled and verified ${requiredAudio.size()} Null/shopkeeper voice recordings.")
+    }
+}
 
 processResources {
+    dependsOn tasks.named('prepareVoiceAssetsArchive')
     filteringCharset = 'UTF-8'
     filesMatching('plugin.yml') {
         expand(version: project.version)
@@ -38,6 +112,9 @@ processResources {
         from(zipTree(bundledAudioArchive)) {
             into 'resource-pack'
         }
+    }
+    from({ zipTree(generatedVoiceAssetsArchive.get().asFile) }) {
+        into 'resource-pack'
     }
     exclude 'audio-assets.zip', 'null-voice-assets.zip'
 }
