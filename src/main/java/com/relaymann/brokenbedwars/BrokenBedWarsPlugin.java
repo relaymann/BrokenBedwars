@@ -17,6 +17,7 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
     private ResourcePackDistributor resourcePackDistributor;
     private DiagnosticRecorder diagnosticRecorder;
     private ManualEntitySpawner manualEntitySpawner;
+    private NullDialogueListener nullDialogueListener;
     private long sessionStartedAt;
 
     @Override
@@ -40,10 +41,11 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
         endingPresentation = new EndingPresentation(this);
         voiceLineService = new VoiceLineService(this);
         discoveryService = new DiscoveryService(this);
+        nullDialogueListener = new NullDialogueListener(this);
+        getServer().getPluginManager().registerEvents(nullDialogueListener, this);
         lifecycleBridge = new BedWarsLifecycleBridge(this);
         lifecycleBridge.start();
         if (!isEnabled()) return;
-        getServer().getPluginManager().registerEvents(new NullDialogueListener(this), this);
         modelEngineBridge = new ModelEngineBridge(this);
         modelEngineBridge.installBundledModels();
         if (!isEnabled()) return;
@@ -120,5 +122,9 @@ public final class BrokenBedWarsPlugin extends JavaPlugin {
 
     public BedWarsLifecycleBridge getLifecycleBridge() {
         return lifecycleBridge;
+    }
+
+    public NullDialogueListener getNullDialogueListener() {
+        return nullDialogueListener;
     }
 }
