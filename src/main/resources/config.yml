@@ -117,7 +117,8 @@ resource-packs:
   maximum-retries: 2
 
 
-# Fake messages are sent only to players in the affected match.
+# Fake messages are presentation-only; they never create BedWars participants.
+# Every line is sent only to online players in the affected match.
 chat-anomalies:
   enabled: true
   server:
