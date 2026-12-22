@@ -26,6 +26,7 @@ java {
 }
 
 def bundledAudioArchive = layout.projectDirectory.file('src/main/resources/audio-assets.zip')
+def nullVoiceArchive = layout.projectDirectory.file('src/main/resources/null-voice-assets.zip')
 
 processResources {
     filteringCharset = 'UTF-8'
@@ -38,8 +39,13 @@ processResources {
         from(zipTree(bundledAudioArchive)) {
             into 'resource-pack'
         }
-        exclude 'audio-assets.zip'
     }
+    if (nullVoiceArchive.asFile.exists()) {
+        from(zipTree(nullVoiceArchive)) {
+            into 'resource-pack'
+        }
+    }
+    exclude 'audio-assets.zip', 'null-voice-assets.zip'
 }
 
 shadowJar {
@@ -95,6 +101,13 @@ tasks.register('verifyBundledAudio') {
             'resource-pack/assets/brokenbedwars/sounds/voice/help_me.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/i_can_see_you.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/you_shouldnt_be_here.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/please_dont_leave_me_here.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/you_shouldnt_remember.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/you_know_too_much.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/i_know_youre_there.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/why_are_you_staring.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/i_told_you_to_leave.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/its_listening.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/are_you_there.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/hello.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/dont_turn_around.ogg',
