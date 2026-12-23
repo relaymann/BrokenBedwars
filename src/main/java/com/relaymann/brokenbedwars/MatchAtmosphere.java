@@ -35,6 +35,7 @@ public final class MatchAtmosphere implements Listener {
     private final Map<String, Map<UUID, Map<Location, org.bukkit.block.data.BlockData>>> corruptedBlocks = new HashMap<>();
     private record PlayerTimeSnapshot(long time, boolean relative) {}
     private final Map<UUID, PlayerTimeSnapshot> originalPlayerTimes = new HashMap<>();
+    private final Map<UUID, String> playerTimeArenas = new HashMap<>();
 
     public MatchAtmosphere(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
@@ -51,7 +52,7 @@ public final class MatchAtmosphere implements Listener {
                 stop(arena);
                 return;
             }
-            if (ThreadLocalRandom.current().nextDouble() < corruptionChance(profile.phase())) triggerSkyBlackout(participants);
+            if (ThreadLocalRandom.current().nextDouble() < corruptionChance(profile.phase())) triggerSkyBlackout(arena, participants);
             if (ThreadLocalRandom.current().nextDouble() < corruptionChance(profile.phase()) * 1.4) {
                 triggerBlockCorruption(arena, participants, profile.phase());
             }
@@ -111,18 +112,22 @@ public final class MatchAtmosphere implements Listener {
         };
     }
 
-    private void triggerSkyBlackout(List<Player> participants) {
+    private void triggerSkyBlackout(String arena, List<Player> participants) {
         List<Player> affected = participants.stream().filter(Player::isOnline)
                 .filter(player -> !originalPlayerTimes.containsKey(player.getUniqueId())).toList();
         if (affected.isEmpty()) return;
         for (Player player : affected) {
-            originalPlayerTimes.put(player.getUniqueId(),
+            UUID playerId = player.getUniqueId();
+            originalPlayerTimes.put(playerId,
                     new PlayerTimeSnapshot(player.getPlayerTime(), player.isPlayerTimeRelative()));
+            playerTimeArenas.put(playerId, arena);
             player.setPlayerTime(18000L, false);
         }
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             for (Player player : affected) {
-                PlayerTimeSnapshot original = originalPlayerTimes.remove(player.getUniqueId());
+                UUID playerId = player.getUniqueId();
+                PlayerTimeSnapshot original = originalPlayerTimes.remove(playerId);
+                playerTimeArenas.remove(playerId);
                 if (original != null && player.isOnline()) {
                     player.setPlayerTime(original.time(), original.relative());
                 }
@@ -357,6 +362,15 @@ public final class MatchAtmosphere implements Listener {
     }
 
     public void stop(String arena) {
+        for (UUID playerId : new ArrayList<>(playerTimeArenas.keySet())) {
+            if (!arena.equals(playerTimeArenas.get(playerId))) continue;
+            PlayerTimeSnapshot original = originalPlayerTimes.remove(playerId);
+            playerTimeArenas.remove(playerId);
+            Player player = Bukkit.getPlayer(playerId);
+            if (original != null && player != null && player.isOnline()) {
+                player.setPlayerTime(original.time(), original.relative());
+            }
+        }
         BukkitTask lighting = lightingFailureTasks.remove(arena);
         if (lighting != null) lighting.cancel();
         for (UUID playerId : new ArrayList<>(lightingFailureArenas.keySet())) {
@@ -390,5 +404,6 @@ public final class MatchAtmosphere implements Listener {
             }
         }
         originalPlayerTimes.clear();
+        playerTimeArenas.clear();
     }
 }
