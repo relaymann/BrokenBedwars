@@ -36,6 +36,7 @@ public final class MatchAtmosphere implements Listener {
     private record PlayerTimeSnapshot(long time, boolean relative) {}
     private final Map<UUID, PlayerTimeSnapshot> originalPlayerTimes = new HashMap<>();
     private final Map<UUID, String> playerTimeArenas = new HashMap<>();
+    private final Map<UUID, BukkitTask> playerTimeRestoreTasks = new HashMap<>();
     private final Map<String, Map<Location, org.bukkit.block.data.BlockData>> extinguishedTorches = new HashMap<>();
 
     public MatchAtmosphere(BrokenBedWarsPlugin plugin) {
@@ -124,16 +125,20 @@ public final class MatchAtmosphere implements Listener {
             playerTimeArenas.put(playerId, arena);
             player.setPlayerTime(18000L, false);
         }
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
-            for (Player player : affected) {
-                UUID playerId = player.getUniqueId();
+        for (Player player : affected) {
+            UUID playerId = player.getUniqueId();
+            long delay = ThreadLocalRandom.current().nextLong(60L, 161L);
+            BukkitTask task = Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                playerTimeRestoreTasks.remove(playerId);
+                if (!arena.equals(playerTimeArenas.get(playerId))) return;
                 PlayerTimeSnapshot original = originalPlayerTimes.remove(playerId);
                 playerTimeArenas.remove(playerId);
                 if (original != null && player.isOnline()) {
                     player.setPlayerTime(original.time(), original.relative());
                 }
-            }
-        }, ThreadLocalRandom.current().nextLong(60L, 161L));
+            }, delay);
+            playerTimeRestoreTasks.put(playerId, task);
+        }
     }
 
     private void triggerBlockCorruption(String arena, List<Player> participants, AnomalyPhase phase) {
@@ -388,6 +393,8 @@ public final class MatchAtmosphere implements Listener {
         restoreExtinguishedTorches(arena);
         for (UUID playerId : new ArrayList<>(playerTimeArenas.keySet())) {
             if (!arena.equals(playerTimeArenas.get(playerId))) continue;
+            BukkitTask restoreTask = playerTimeRestoreTasks.remove(playerId);
+            if (restoreTask != null) restoreTask.cancel();
             PlayerTimeSnapshot original = originalPlayerTimes.remove(playerId);
             playerTimeArenas.remove(playerId);
             Player player = Bukkit.getPlayer(playerId);
@@ -427,6 +434,8 @@ public final class MatchAtmosphere implements Listener {
                 player.setPlayerTime(original.time(), original.relative());
             }
         }
+        for (BukkitTask task : playerTimeRestoreTasks.values()) task.cancel();
+        playerTimeRestoreTasks.clear();
         originalPlayerTimes.clear();
         playerTimeArenas.clear();
         for (String arena : new ArrayList<>(extinguishedTorches.keySet())) restoreExtinguishedTorches(arena);
