@@ -60,7 +60,13 @@ public final class CircuitEncounter implements Listener {
             return false;
         }
         String manualId = "manual-circuit:" + UUID.randomUUID();
-        return spawn(manualId, List.of(viewer), viewer::isOnline);
+        Location manualLocation = findManualSpawnLocation(viewer);
+        if (manualLocation == null) {
+            plugin.getLogger().warning("Manual Circuit spawn failed for " + viewer.getName()
+                    + ": no clear position was found within 4 blocks.");
+            return false;
+        }
+        return spawn(manualId, List.of(viewer), viewer::isOnline, manualLocation);
     }
 
     public void start(String arena, MatchProfile profile, List<Player> participants,
@@ -192,13 +198,22 @@ public final class CircuitEncounter implements Listener {
     }
 
     private boolean spawn(String arena, List<Player> participants, BooleanSupplier matchActive) {
+        return spawn(arena, participants, matchActive, null);
+    }
+
+    private boolean spawn(String arena, List<Player> participants, BooleanSupplier matchActive,
+                          Location preferredLocation) {
         List<Player> viewers = new ArrayList<>(participants);
         java.util.Collections.shuffle(viewers);
         for (Player viewer : viewers) {
             if (!viewer.isOnline() || viewer.isDead()
                     || viewer.getGameMode() == org.bukkit.GameMode.SPECTATOR) continue;
-            Location disguiseLocation = findSpawnLocation(viewer);
-            if (disguiseLocation == null) continue;
+            Location disguiseLocation = preferredLocation == null
+                    ? findSpawnLocation(viewer) : preferredLocation.clone();
+            if (disguiseLocation == null || disguiseLocation.getWorld() == null
+                    || !disguiseLocation.getWorld().equals(viewer.getWorld())
+                    || !disguiseLocation.getWorld().isChunkLoaded(
+                    disguiseLocation.getBlockX() >> 4, disguiseLocation.getBlockZ() >> 4)) continue;
 
             Object channel = PacketEvents.getAPI().getPlayerManager().getChannel(viewer);
             if (channel == null) {
@@ -348,6 +363,54 @@ public final class CircuitEncounter implements Listener {
             case MAIN_HAND -> npc.setMainHand(packetItem);
             case OFF_HAND -> npc.setOffHand(packetItem);
         }
+    }
+
+    private Location findManualSpawnLocation(Player viewer) {
+        Location origin = viewer.getLocation();
+        var world = origin.getWorld();
+        if (world == null) return null;
+
+        Vector forward = origin.getDirection().setY(0.0);
+        if (forward.lengthSquared() < 0.001) forward = new Vector(0.0, 0.0, 1.0);
+        else forward.normalize();
+
+        // Manual testing should work even on small, flat BedWars islands. Search
+        // around the player rather than requiring a distant ring and a solid floor.
+        for (double distance : new double[]{2.5, 2.0, 1.5, 3.0, 1.0}) {
+            for (int attempt = 0; attempt < 24; attempt++) {
+                double angle = Math.toRadians(attempt * 15.0);
+                Vector direction = forward.clone().rotateAroundY(angle).normalize();
+                Location base = origin.clone().add(direction.multiply(distance));
+                base.setY(origin.getY());
+                if (!world.getWorldBorder().isInside(base)
+                        || !world.isChunkLoaded(base.getBlockX() >> 4, base.getBlockZ() >> 4)) continue;
+
+                for (int offset : new int[]{0, 1, -1, 2, -2}) {
+                    Location candidate = base.clone().add(0, offset, 0);
+                    if (candidate.getBlockY() <= world.getMinHeight()
+                            || candidate.getBlockY() + 2 >= world.getMaxHeight()) continue;
+                    Block feet = candidate.getBlock();
+                    Block body = candidate.clone().add(0, 1, 0).getBlock();
+                    Block head = candidate.clone().add(0, 2, 0).getBlock();
+                    if (feet.isPassable() && body.isPassable() && head.isPassable()
+                            && !feet.isLiquid() && !body.isLiquid() && !head.isLiquid()) {
+                        candidate.setDirection(origin.toVector().subtract(candidate.toVector()));
+                        return candidate;
+                    }
+                }
+            }
+        }
+
+        // Last resort: use the air column immediately above the player if it is clear.
+        Location above = origin.clone().add(0, 2, 0);
+        if (above.getBlockY() + 2 < world.getMaxHeight()
+                && above.getBlock().isPassable()
+                && above.clone().add(0, 1, 0).getBlock().isPassable()
+                && above.clone().add(0, 2, 0).getBlock().isPassable()) {
+            above.setDirection(origin.toVector().subtract(above.toVector()));
+            return above;
+        }
+        return null;
     }
 
     private Location findSpawnLocation(Player viewer) {
