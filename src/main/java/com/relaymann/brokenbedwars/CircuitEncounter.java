@@ -398,6 +398,38 @@ public final class CircuitEncounter implements Listener {
                 }
             }
         }
+        // BedWars islands are often too cramped for the strict three-block,
+        // solid-floor search above. The disguised player is backed by a hidden,
+        // no-gravity hitbox, so a short-range clear-air position is also valid.
+        double[] fallbackDistances = {3.0, 2.25, 1.5};
+        for (double distance : fallbackDistances) {
+            for (int attempt = 0; attempt < SPAWN_POSITION_ATTEMPTS; attempt++) {
+                double angle = Math.toRadians(startAngle + attempt * (360.0 / SPAWN_POSITION_ATTEMPTS));
+                Vector direction = forward.clone().rotateAroundY(angle).normalize();
+                Location base = origin.clone().add(direction.multiply(distance));
+                base.setY(origin.getY());
+                if (!world.getWorldBorder().isInside(base)
+                        || !world.isChunkLoaded(base.getBlockX() >> 4, base.getBlockZ() >> 4)) {
+                    continue;
+                }
+                for (int offset : new int[]{1, 0, -1, 2, -2}) {
+                    Location candidate = base.clone().add(0.0, offset, 0.0);
+                    if (candidate.getBlockY() <= world.getMinHeight()
+                            || candidate.getBlockY() + 2 >= world.getMaxHeight()
+                            || !world.getWorldBorder().isInside(candidate)) {
+                        continue;
+                    }
+                    Block feet = candidate.getBlock();
+                    Block body = candidate.clone().add(0, 1, 0).getBlock();
+                    Block head = candidate.clone().add(0, 2, 0).getBlock();
+                    if (feet.isPassable() && body.isPassable() && head.isPassable()
+                            && !feet.isLiquid() && !body.isLiquid() && !head.isLiquid()) {
+                        candidate.setDirection(origin.toVector().subtract(candidate.toVector()));
+                        return candidate;
+                    }
+                }
+            }
+        }
         return null;
     }
 
