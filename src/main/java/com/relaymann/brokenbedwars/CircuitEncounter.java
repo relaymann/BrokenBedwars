@@ -215,10 +215,21 @@ public final class CircuitEncounter implements Listener {
                     || !disguiseLocation.getWorld().isChunkLoaded(
                     disguiseLocation.getBlockX() >> 4, disguiseLocation.getBlockZ() >> 4)) continue;
 
-            Object channel = PacketEvents.getAPI().getPlayerManager().getChannel(viewer);
+            Object channel;
+            try {
+                if (PacketEvents.getAPI() == null || PacketEvents.getAPI().getPlayerManager() == null) {
+                    plugin.getLogger().warning("Circuit cannot spawn because PacketEvents is not initialized.");
+                    continue;
+                }
+                channel = PacketEvents.getAPI().getPlayerManager().getChannel(viewer);
+            } catch (RuntimeException exception) {
+                plugin.getLogger().warning("Circuit could not access the PacketEvents channel for "
+                        + viewer.getName() + ": " + exception.getMessage());
+                continue;
+            }
             if (channel == null) {
                 plugin.getLogger().warning("Circuit could not access the PacketEvents channel for "
-                        + viewer.getName() + ".");
+                        + viewer.getName() + "; the player connection is not ready.");
                 continue;
             }
 
