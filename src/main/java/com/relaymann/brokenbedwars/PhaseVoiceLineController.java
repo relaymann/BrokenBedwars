@@ -34,13 +34,24 @@ public final class PhaseVoiceLineController {
 
     private static List<String> linesFor(AnomalyPhase phase) {
         return switch (phase) {
-            case DISTURBED -> List.of("phases.disturbed.dont_turn_around");
-            case CORRUPTED -> List.of("phases.corrupted.its_not_over");
+            case UNUSUAL -> List.of("misc.can_anyone_hear_me");
+            case DISTURBED -> List.of(
+                    "phases.disturbed.dont_turn_around",
+                    "misc.im_still_here",
+                    "misc.can_anyone_hear_me");
+            case CORRUPTED -> List.of(
+                    "phases.corrupted.its_not_over",
+                    "misc.dont_trust_the_server",
+                    "misc.thats_not_there_alone");
             case BROKEN -> List.of(
                     "phases.broken.stop",
                     "phases.broken.i_can_see_you",
-                    "phases.broken.you_shouldnt_be_here");
-            case NORMAL, UNUSUAL -> List.of();
+                    "phases.broken.you_shouldnt_be_here",
+                    "misc.im_still_here",
+                    "misc.dont_trust_the_server",
+                    "misc.thats_not_there_alone",
+                    "misc.can_anyone_hear_me");
+            case NORMAL -> List.of();
         };
     }
 

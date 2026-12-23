@@ -30,8 +30,16 @@ integration:
   poll-interval-ticks: 5
 
 null:
-  # Null never spawns in Normal. Encounters become closer in later phases.
+  # Null never spawns in Normal. Match join is guaranteed in Broken and 75% in Corrupted.
+  match-join-chance-corrupted: 0.75
   stalk-interval-ticks: 600
+  stare-reaction-ticks: 60
+  stare-reaction-vanish-delay-ticks: 8
+  stare-responses:
+    unusual: "..."
+    disturbed: "Stop looking."
+    corrupted: "I can see you."
+    broken: "You shouldn't be here."
 
 circuit:
   enabled: true
@@ -64,6 +72,15 @@ false-players:
 lighting:
   # Only active from Unusual onward. Torches are extinguished permanently for that match.
   extinguish-check-interval-ticks: 100
+  # Client-side light failures briefly hide nearby light sources; the server world is never changed.
+  failure-check-interval-ticks: 300
+  failure-duration-min-ticks: 8
+  failure-duration-max-ticks: 18
+  failure-chance:
+    unusual: 0.03
+    disturbed: 0.06
+    corrupted: 0.10
+    broken: 0.16
   extinguish-chance:
     unusual: 0.025
     disturbed: 0.05
@@ -99,6 +116,27 @@ resource-packs:
   retry-delay-ticks: 200
   maximum-retries: 2
 
+
+# Fake messages are presentation-only; they never create BedWars participants.
+# Every line is sent only to online players in the affected match.
+chat-anomalies:
+  enabled: true
+  server:
+    enabled: true
+    interval-min-ticks: 800
+    interval-max-ticks: 1500
+    messages:
+      - "Here i am"
+      - "Why don't you just leave."
+  offline-players:
+    enabled: true
+    interval-min-ticks: 1200
+    interval-max-ticks: 2100
+    # name|message; entries are skipped whenever that account is online.
+    messages:
+      - "xXram2dieXx|are you still there?"
+      - "0nullvoid0|don't answer it"
+      - "MobIsmissingID|he knows"
 
 # Temporary, client-facing match distortions. These never alter BedWars match state.
 glitches:

@@ -25,6 +25,26 @@ lines:
       stop: brokenbedwars:voice/stop
       i_can_see_you: brokenbedwars:voice/i_can_see_you
       you_shouldnt_be_here: brokenbedwars:voice/you_shouldnt_be_here
+  null:
+    please_dont_leave_me_here: brokenbedwars:voice/please_dont_leave_me_here
+    you_shouldnt_remember: brokenbedwars:voice/you_shouldnt_remember
+    you_know_too_much: brokenbedwars:voice/you_know_too_much
+    i_know_youre_there: brokenbedwars:voice/i_know_youre_there
+    why_are_you_staring: brokenbedwars:voice/why_are_you_staring
+    i_told_you_to_leave: brokenbedwars:voice/i_told_you_to_leave
+    its_listening: brokenbedwars:voice/its_listening
+  misc:
+    im_still_here: brokenbedwars:voice/misc/im_still_here
+    dont_trust_the_server: brokenbedwars:voice/misc/dont_trust_the_server
+    thats_not_there_alone: brokenbedwars:voice/misc/thats_not_there_alone
+    can_anyone_hear_me: brokenbedwars:voice/misc/can_anyone_hear_me
+  shopkeeper:
+    you_came_back: brokenbedwars:voice/shopkeeper/you_came_back
+    dont_buy_anything: brokenbedwars:voice/shopkeeper/dont_buy_anything
+    he_was_just_here: brokenbedwars:voice/shopkeeper/he_was_just_here
+    please_dont_look: brokenbedwars:voice/shopkeeper/please_dont_look
+    i_dont_remember_selling_that: brokenbedwars:voice/shopkeeper/i_dont_remember_selling_that
+    you_should_leave: brokenbedwars:voice/shopkeeper/you_should_leave
 
 cooldowns:
   npc:
@@ -42,6 +62,26 @@ cooldowns:
       stop: 140000
       i_can_see_you: 180000
       you_shouldnt_be_here: 180000
+  null:
+    please_dont_leave_me_here: 180000
+    you_shouldnt_remember: 150000
+    you_know_too_much: 180000
+    i_know_youre_there: 120000
+    why_are_you_staring: 120000
+    i_told_you_to_leave: 150000
+    its_listening: 180000
+  misc:
+    im_still_here: 240000
+    dont_trust_the_server: 300000
+    thats_not_there_alone: 300000
+    can_anyone_hear_me: 240000
+  shopkeeper:
+    you_came_back: 150000
+    dont_buy_anything: 180000
+    he_was_just_here: 180000
+    please_dont_look: 150000
+    i_dont_remember_selling_that: 150000
+    you_should_leave: 180000
 
 volume:
   npc:
@@ -59,6 +99,26 @@ volume:
       stop: 0.55
       i_can_see_you: 0.55
       you_shouldnt_be_here: 0.55
+  null:
+    please_dont_leave_me_here: 0.58
+    you_shouldnt_remember: 0.58
+    you_know_too_much: 0.58
+    i_know_youre_there: 0.52
+    why_are_you_staring: 0.55
+    i_told_you_to_leave: 0.58
+    its_listening: 0.50
+  misc:
+    im_still_here: 0.42
+    dont_trust_the_server: 0.38
+    thats_not_there_alone: 0.42
+    can_anyone_hear_me: 0.40
+  shopkeeper:
+    you_came_back: 0.48
+    dont_buy_anything: 0.52
+    he_was_just_here: 0.50
+    please_dont_look: 0.48
+    i_dont_remember_selling_that: 0.52
+    you_should_leave: 0.55
 
 pitch:
   npc:
@@ -76,3 +136,23 @@ pitch:
       stop: 0.9
       i_can_see_you: 1.0
       you_shouldnt_be_here: 0.95
+  null:
+    please_dont_leave_me_here: 0.88
+    you_shouldnt_remember: 0.90
+    you_know_too_much: 0.92
+    i_know_youre_there: 0.90
+    why_are_you_staring: 0.90
+    i_told_you_to_leave: 0.85
+    its_listening: 0.85
+  misc:
+    im_still_here: 0.94
+    dont_trust_the_server: 0.90
+    thats_not_there_alone: 0.92
+    can_anyone_hear_me: 0.95
+  shopkeeper:
+    you_came_back: 0.92
+    dont_buy_anything: 0.88
+    he_was_just_here: 0.90
+    please_dont_look: 0.86
+    i_dont_remember_selling_that: 0.95
+    you_should_leave: 0.90

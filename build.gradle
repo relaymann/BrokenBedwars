@@ -26,20 +26,103 @@ java {
 }
 
 def bundledAudioArchive = layout.projectDirectory.file('src/main/resources/audio-assets.zip')
+def nullVoiceArchive = layout.projectDirectory.file('src/main/resources/null-voice-assets.zip')
+def voiceAssetsPartsDirectory = layout.projectDirectory.dir('src/main/voice-assets-parts')
+def generatedVoiceAssetsDirectory = layout.buildDirectory.dir('generated/voice-assets')
+
+tasks.register('prepareVoiceAssets') {
+    group = 'build'
+    description = 'Recovers readable bundled Null and shopkeeper OGG files from the source archives.'
+    inputs.file nullVoiceArchive
+    inputs.dir voiceAssetsPartsDirectory
+    outputs.dir generatedVoiceAssetsDirectory
+
+    doLast {
+        def outputRoot = generatedVoiceAssetsDirectory.get().asFile
+        delete outputRoot
+        outputRoot.mkdirs()
+        int recovered = 0
+
+        def extractReadableEntries = { File archiveFile ->
+            if (!archiveFile.isFile()) return
+            java.util.zip.ZipFile zip = null
+            try {
+                zip = new java.util.zip.ZipFile(archiveFile)
+                def entries = zip.entries()
+                while (entries.hasMoreElements()) {
+                    def entry = entries.nextElement()
+                    if (entry.isDirectory() || !entry.name.endsWith('.ogg')
+                            || !entry.name.startsWith('assets/brokenbedwars/sounds/voice/')) continue
+                    try {
+                        byte[] audioBytes = zip.getInputStream(entry).withCloseable { input ->
+                            input.readAllBytes()
+                        }
+                        if (audioBytes.length == 0) {
+                            logger.warn("Skipping empty voice asset '${entry.name}' from ${archiveFile.name}.")
+                            continue
+                        }
+                        def destination = new File(outputRoot, entry.name)
+                        destination.parentFile.mkdirs()
+                        destination.bytes = audioBytes
+                        recovered++
+                    } catch (Exception exception) {
+                        logger.warn("Could not recover '${entry.name}' from ${archiveFile.name}: ${exception.message}")
+                    }
+                }
+            } catch (Exception exception) {
+                logger.warn("Could not open voice archive ${archiveFile.name}: ${exception.message}")
+            } finally {
+                if (zip != null) zip.close()
+            }
+        }
+
+        extractReadableEntries(nullVoiceArchive.asFile)
+
+        def partFiles = fileTree(voiceAssetsPartsDirectory).matching {
+            include '*.b64'
+        }.files.sort { left, right -> left.name <=> right.name }
+
+        if (!partFiles.isEmpty()) {
+            def expectedPartNames = (1..13).collect { String.format('%02d.b64', it) }
+            def actualPartNames = partFiles.collect { it.name }
+            if (actualPartNames != expectedPartNames) {
+                throw new GradleException("Voice audio archive parts are incomplete or out of order: ${actualPartNames.join(', ')}")
+            }
+            def encoded = partFiles.collect { it.getText('UTF-8').trim() }.join()
+            if (encoded.length() != 100672) {
+                throw new GradleException("Voice audio archive has an unexpected Base64 length: ${encoded.length()}.")
+            }
+            byte[] archiveBytes
+            try {
+                archiveBytes = java.util.Base64.decoder.decode(encoded)
+            } catch (IllegalArgumentException exception) {
+                throw new GradleException('Voice audio archive parts contain invalid Base64 data.', exception)
+            }
+            def recoveredArchive = new File(temporaryDir, 'brokenbedwars-voice-assets.zip')
+            recoveredArchive.bytes = archiveBytes
+            extractReadableEntries(recoveredArchive)
+        }
+
+        logger.lifecycle("Recovered ${recovered} readable Null/shopkeeper voice OGG files.")
+    }
+}
 
 processResources {
+    dependsOn tasks.named('prepareVoiceAssets')
     filteringCharset = 'UTF-8'
     filesMatching('plugin.yml') {
         expand(version: project.version)
     }
 
-    // Extract the committed source archive into the plugin's resource-pack directory.
     if (bundledAudioArchive.asFile.exists()) {
         from(zipTree(bundledAudioArchive)) {
             into 'resource-pack'
         }
-        exclude 'audio-assets.zip'
     }
+    from({ generatedVoiceAssetsDirectory.get().asFile }) {
+        into 'resource-pack'
+    }
+    exclude 'audio-assets.zip', 'null-voice-assets.zip'
 }
 
 shadowJar {
@@ -95,13 +178,30 @@ tasks.register('verifyBundledAudio') {
             'resource-pack/assets/brokenbedwars/sounds/voice/help_me.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/i_can_see_you.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/you_shouldnt_be_here.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/please_dont_leave_me_here.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/you_shouldnt_remember.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/you_know_too_much.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/i_know_youre_there.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/why_are_you_staring.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/i_told_you_to_leave.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/its_listening.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/shopkeeper/you_came_back.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/shopkeeper/dont_buy_anything.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/shopkeeper/he_was_just_here.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/shopkeeper/please_dont_look.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/shopkeeper/i_dont_remember_selling_that.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/shopkeeper/you_should_leave.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/are_you_there.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/hello.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/dont_turn_around.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/can_you_hear_me.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/stop.ogg',
             'resource-pack/assets/brokenbedwars/sounds/voice/its_not_over.ogg',
-            'resource-pack/assets/brokenbedwars/sounds/voice/why_are_you_still_playing.ogg'
+            'resource-pack/assets/brokenbedwars/sounds/voice/why_are_you_still_playing.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/misc/im_still_here.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/misc/dont_trust_the_server.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/misc/thats_not_there_alone.ogg',
+            'resource-pack/assets/brokenbedwars/sounds/voice/misc/can_anyone_hear_me.ogg'
         ]
 
         def zip = new java.util.zip.ZipFile(jarFile)

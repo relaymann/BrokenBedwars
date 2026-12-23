@@ -92,5 +92,124 @@
         "name": "brokenbedwars:voice/are_you_there"
       }
     ]
+  },
+  "voice/please_dont_leave_me_here": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/please_dont_leave_me_here"
+      }
+    ]
+  },
+  "voice/you_shouldnt_remember": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/you_shouldnt_remember"
+      }
+    ]
+  },
+  "voice/you_know_too_much": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/you_know_too_much"
+      }
+    ]
+  },
+  "voice/i_know_youre_there": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/i_know_youre_there"
+      }
+    ]
+  },
+  "voice/why_are_you_staring": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/why_are_you_staring"
+      }
+    ]
+  },
+  "voice/i_told_you_to_leave": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/i_told_you_to_leave"
+      }
+    ]
+  },
+  "voice/its_listening": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/its_listening"
+      }
+    ]
+  },
+  "voice/shopkeeper/you_came_back": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/shopkeeper/you_came_back"
+      }
+    ]
+  },
+  "voice/shopkeeper/dont_buy_anything": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/shopkeeper/dont_buy_anything"
+      }
+    ]
+  },
+  "voice/shopkeeper/he_was_just_here": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/shopkeeper/he_was_just_here"
+      }
+    ]
+  },
+  "voice/shopkeeper/please_dont_look": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/shopkeeper/please_dont_look"
+      }
+    ]
+  },
+  "voice/shopkeeper/i_dont_remember_selling_that": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/shopkeeper/i_dont_remember_selling_that"
+      }
+    ]
+  },
+  "voice/shopkeeper/you_should_leave": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/shopkeeper/you_should_leave"
+      }
+    ]
+  },
+  "voice/misc/im_still_here": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/misc/im_still_here"
+      }
+    ]
+  },
+  "voice/misc/dont_trust_the_server": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/misc/dont_trust_the_server"
+      }
+    ]
+  },
+  "voice/misc/thats_not_there_alone": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/misc/thats_not_there_alone"
+      }
+    ]
+  },
+  "voice/misc/can_anyone_hear_me": {
+    "sounds": [
+      {
+        "name": "brokenbedwars:voice/misc/can_anyone_hear_me"
+      }
+    ]
   }
 }

@@ -21,9 +21,9 @@ public final class NullStalker {
     private final Map<String, BukkitTask> matchTasks = new HashMap<>();
     private final Map<String, List<Apparition>> apparitions = new HashMap<>();
 
-    public NullStalker(BrokenBedWarsPlugin plugin) {
+    public NullStalker(BrokenBedWarsPlugin plugin, MatchAtmosphere atmosphere) {
         this.plugin = plugin;
-        this.atmosphere = new MatchAtmosphere(plugin);
+        this.atmosphere = atmosphere;
     }
 
     public boolean spawnManual(Player target) {
@@ -40,7 +40,6 @@ public final class NullStalker {
                       java.util.function.BooleanSupplier matchStillActive) {
         if (profile.phase() == AnomalyPhase.NORMAL) return;
         stop(arena);
-        atmosphere.start(arena, profile, participants, matchStillActive);
         long interval = Math.max(200L, plugin.getConfig().getLong("null.stalk-interval-ticks", 600L));
         long initialDelay = ThreadLocalRandom.current().nextLong(100L, 301L);
         long cadence = Math.max(100L, interval + ThreadLocalRandom.current().nextLong(-100L, 101L));
@@ -149,14 +148,50 @@ public final class NullStalker {
             }
             if (isStaringAt(target, figure)) {
                 apparition.gazeTicks += 2;
-                if (apparition.gazeTicks >= 60) {
+                int reactionTicks = Math.max(20,
+                        plugin.getConfig().getInt("null.stare-reaction-ticks", 60));
+                if (apparition.gazeTicks >= reactionTicks && !apparition.reacted) {
+                    apparition.reacted = true;
+                    Location reactionLocation = figure.getLocation().clone();
+                    reactionLocation.setDirection(target.getEyeLocation().toVector()
+                            .subtract(reactionLocation.toVector()));
+                    figure.teleport(reactionLocation);
+
+                    String response = switch (phase) {
+                        case UNUSUAL -> plugin.getConfig().getString("null.stare-responses.unusual", "...");
+                        case DISTURBED -> plugin.getConfig().getString("null.stare-responses.disturbed", "Stop looking.");
+                        case CORRUPTED -> plugin.getConfig().getString("null.stare-responses.corrupted", "I can see you.");
+                        case BROKEN -> plugin.getConfig().getString("null.stare-responses.broken", "You shouldn't be here.");
+                        case NORMAL -> "...";
+                    };
+                    target.sendMessage("Null: " + response);
+                    String voiceLine = switch (phase) {
+                        case UNUSUAL -> "why_are_you_staring";
+                        case DISTURBED -> "i_know_youre_there";
+                        case CORRUPTED -> ThreadLocalRandom.current().nextBoolean()
+                                ? "i_know_youre_there" : "i_told_you_to_leave";
+                        case BROKEN -> switch (ThreadLocalRandom.current().nextInt(3)) {
+                            case 0 -> "please_dont_leave_me_here";
+                            case 1 -> "i_told_you_to_leave";
+                            default -> "i_know_youre_there";
+                        };
+                        case NORMAL -> null;
+                    };
+                    if (voiceLine != null) {
+                        plugin.getVoiceLineService().play(target, "null." + voiceLine);
+                    }
+                    target.playSound(target.getLocation(), "minecraft:entity.enderman.stare", 0.85f, 0.65f);
                     target.playSound(target.getLocation(), "minecraft:ambient.cave", 1.0f, 0.65f);
                     if (triggerFog) {
                         atmosphere.triggerFog(arena, target, phase, () -> matchStillActive.getAsBoolean()
                                 && participants.stream().anyMatch(participant ->
                                 participant.getUniqueId().equals(target.getUniqueId())));
                     }
-                    removeApparition(arena, apparition);
+                    if (apparition.vanishTask != null) apparition.vanishTask.cancel();
+                    long vanishDelay = Math.max(1L,
+                            plugin.getConfig().getLong("null.stare-reaction-vanish-delay-ticks", 8L));
+                    apparition.vanishTask = Bukkit.getScheduler().runTaskLater(plugin,
+                            () -> removeApparition(arena, apparition), vanishDelay);
                 }
             } else {
                 apparition.gazeTicks = 0;
@@ -205,7 +240,6 @@ public final class NullStalker {
     }
 
     public void stop(String arena) {
-        atmosphere.stop(arena);
         BukkitTask task = matchTasks.remove(arena);
         if (task != null) task.cancel();
         List<Apparition> active = apparitions.remove(arena);
@@ -236,6 +270,7 @@ public final class NullStalker {
         private BukkitTask vanishTask;
         private BukkitTask gazeTask;
         private boolean removed;
+        private boolean reacted;
         private int gazeTicks;
 
         private Apparition(UUID targetId, ArmorStand figure) {
