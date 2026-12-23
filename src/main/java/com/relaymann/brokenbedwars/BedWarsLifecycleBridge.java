@@ -189,7 +189,6 @@ public final class BedWarsLifecycleBridge {
                     }
                     if (profile.phase() != AnomalyPhase.NORMAL) {
                         nullStalker.start(id, profile, participants, () -> activeProfiles.get(id) == profile);
-                        falsePlayerApparition.start(id, profile, participants, () -> activeProfiles.get(id) == profile);
                         circuitEncounter.start(id, profile, participants, () -> activeProfiles.get(id) == profile);
                     }
                     matchGlitchDirector.start(id, profile, participants, () -> activeProfiles.get(id) == profile);
