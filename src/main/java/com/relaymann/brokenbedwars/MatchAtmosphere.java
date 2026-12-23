@@ -36,6 +36,7 @@ public final class MatchAtmosphere implements Listener {
     private record PlayerTimeSnapshot(long time, boolean relative) {}
     private final Map<UUID, PlayerTimeSnapshot> originalPlayerTimes = new HashMap<>();
     private final Map<UUID, String> playerTimeArenas = new HashMap<>();
+    private final Map<String, Map<Location, org.bukkit.block.data.BlockData>> extinguishedTorches = new HashMap<>();
 
     public MatchAtmosphere(BrokenBedWarsPlugin plugin) {
         this.plugin = plugin;
@@ -65,7 +66,7 @@ public final class MatchAtmosphere implements Listener {
                 return;
             }
             for (Player player : participants) {
-                if (player.isOnline()) tryExtinguishNearbyTorch(player, profile.phase());
+                if (player.isOnline()) tryExtinguishNearbyTorch(arena, player, profile.phase());
             }
         }, 80L, interval);
         torchTasks.put(arena, torchTask);
@@ -271,7 +272,7 @@ public final class MatchAtmosphere implements Listener {
         restoreLightingFailure(event.getPlayer().getUniqueId());
     }
 
-    private void tryExtinguishNearbyTorch(Player player, AnomalyPhase phase) {
+    private void tryExtinguishNearbyTorch(String arena, Player player, AnomalyPhase phase) {
         double chance = switch (phase) {
             case NORMAL -> 0.0;
             case UNUSUAL -> plugin.getConfig().getDouble("lighting.extinguish-chance.unusual", 0.025);
@@ -309,6 +310,8 @@ public final class MatchAtmosphere implements Listener {
 
         Block block = selected;
         Location effect = block.getLocation().add(0.5, 0.5, 0.5);
+        extinguishedTorches.computeIfAbsent(arena, ignored -> new HashMap<>())
+                .putIfAbsent(block.getLocation(), block.getBlockData().clone());
         block.setType(Material.AIR, false);
         player.playSound(effect, Sound.BLOCK_FIRE_EXTINGUISH, 0.55f, 0.75f);
         player.spawnParticle(Particle.SMOKE, effect, 7, 0.12, 0.18, 0.12, 0.005);
@@ -361,7 +364,28 @@ public final class MatchAtmosphere implements Listener {
         personalFogArenas.remove(playerId);
     }
 
+
+    private void restoreExtinguishedTorches(String arena) {
+        Map<Location, org.bukkit.block.data.BlockData> torches = extinguishedTorches.remove(arena);
+        if (torches == null) return;
+        for (Map.Entry<Location, org.bukkit.block.data.BlockData> entry : torches.entrySet()) {
+            Location location = entry.getKey();
+            var world = location.getWorld();
+            if (world == null || !world.isChunkLoaded(
+                    location.getBlockX() >> 4, location.getBlockZ() >> 4)) continue;
+            Block block = world.getBlockAt(location);
+            // Never overwrite a block another plugin or player placed after the torch went out.
+            if (!block.getType().isAir()) continue;
+            try {
+                block.setBlockData(entry.getValue(), true);
+            } catch (IllegalArgumentException ignored) {
+                // The original torch may no longer have a valid supporting block.
+            }
+        }
+    }
+
     public void stop(String arena) {
+        restoreExtinguishedTorches(arena);
         for (UUID playerId : new ArrayList<>(playerTimeArenas.keySet())) {
             if (!arena.equals(playerTimeArenas.get(playerId))) continue;
             PlayerTimeSnapshot original = originalPlayerTimes.remove(playerId);
@@ -405,5 +429,6 @@ public final class MatchAtmosphere implements Listener {
         }
         originalPlayerTimes.clear();
         playerTimeArenas.clear();
+        for (String arena : new ArrayList<>(extinguishedTorches.keySet())) restoreExtinguishedTorches(arena);
     }
 }
